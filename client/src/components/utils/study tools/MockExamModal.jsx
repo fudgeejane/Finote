@@ -250,3 +250,4 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
         </div>
     );
 }
+    

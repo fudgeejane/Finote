@@ -82,7 +82,7 @@ export default function NotesSidebar({
                         key={note.id}
                         className="w-full rounded-xl"
                     >
-                        <div className={`flex items-center rounded-lg transition-colors duration-150 ${activeId === note.id ? `${styles.secondaryBgActive} border ${styles.border} max-[639px]:bg-transparent`: styles.secondaryBgHover}`}>
+                        <div className={`flex items-center rounded-lg transition-colors duration-150 ${activeId === note.id ? "bg-blue-600/5" : styles.secondaryBgHover}`}>
                             <button
                                 type="button"
                                 onClick={() => {

@@ -22,9 +22,8 @@ function getRefreshCookieName() {
 function getRefreshCookieOptions(expiresAt) {
   return {
     httpOnly: true,
-    secure:
-      process.env.COOKIE_SECURE === "true" ||
-      process.env.NODE_ENV === "production",
+    secure: process.env.COOKIE_SECURE === "true" ||
+      (process.env.COOKIE_SECURE !== "false" && process.env.NODE_ENV === "production"),
     sameSite: process.env.COOKIE_SAME_SITE || "lax",
     path: "/api/auth",
     ...(expiresAt ? { expires: expiresAt } : {}),
@@ -39,7 +38,15 @@ function hashRefreshToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-function createAccessToken(user) {
+function createAccessToken(user, sessionExpiresAt) {
+  const remainingSessionSeconds = Math.floor(
+    (sessionExpiresAt.getTime() - Date.now()) / 1000
+  );
+  const lifetimeSeconds = Math.min(15 * 24 * 60 * 60, remainingSessionSeconds);
+  if (lifetimeSeconds < 1) {
+    throw new Error("Refresh session expires before an access token can be issued.");
+  }
+
   return jwt.sign(
     {
       sub: user._id.toString(),
@@ -47,7 +54,7 @@ function createAccessToken(user) {
       tokenVersion: user.tokenVersion,
     },
     process.env.JWT_ACCESS_SECRET,
-    { expiresIn: process.env.JWT_ACCESS_TTL || "15m" }
+    { expiresIn: lifetimeSeconds }
   );
 }
 
@@ -259,16 +266,16 @@ async function login(req, res) {
       throw new Error("JWT_ACCESS_SECRET is missing from server/.env");
     }
 
-    const accessToken = createAccessToken(user);
     const sessionId = crypto.randomUUID();
     const familyId = crypto.randomUUID();
     const refreshToken = crypto.randomBytes(64).toString("base64url");
 
     const sessionDays = rememberMe
       ? Number(process.env.REMEMBER_ME_DAYS || 30)
-      : Number(process.env.REFRESH_TOKEN_DAYS || 1);
+      : Number(process.env.REFRESH_TOKEN_DAYS || 15);
 
     const expiresAt = new Date(Date.now() + sessionDays * 24 * 60 * 60 * 1000);
+    const accessToken = createAccessToken(user, expiresAt);
 
     const refreshTokenHash = hashRefreshToken(refreshToken);
 
@@ -333,7 +340,7 @@ async function refresh(req, res) {
     }
 
     const now = new Date();
-    if (session.expiresAt <= now) {
+    if (session.expiresAt.getTime() <= now.getTime() + 1000) {
       await Session.updateOne(
         { _id: session._id, revokedAt: null },
         { $set: { revokedAt: now, revokeReason: "expired" } }
@@ -352,7 +359,7 @@ async function refresh(req, res) {
       return res.status(401).json({ error: "Session is no longer valid." });
     }
 
-    const accessToken = createAccessToken(user);
+    const accessToken = createAccessToken(user, session.expiresAt);
     const newRefreshToken = crypto.randomBytes(64).toString("base64url");
     const rotatedSession = await Session.findOneAndUpdate(
       {
@@ -573,6 +580,44 @@ async function resetPassword(req, res) {
   }
 }
 
+async function changePassword(req, res) {
+  try {
+    const currentPassword = String(req.body.currentPassword || "");
+    const newPassword = String(req.body.newPassword || "");
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      return res.status(400).json({ error: "Password must be between 8 and 72 characters." });
+    }
+    const user = await User.findById(req.user._id).select("+passwordHash");
+    if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      return res.status(400).json({ error: "Your current password is incorrect." });
+    }
+    if (await bcrypt.compare(newPassword, user.passwordHash)) {
+      return res.status(400).json({ error: "Choose a password you have not used before." });
+    }
+    const now = new Date();
+    await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: now, revokeReason: "password-reset" } });
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    try {
+      await createNotification({
+        user: user._id,
+        dedupeKey: `password-change:${user.tokenVersion}`,
+        type: "account-security",
+        title: "Your password was changed",
+        message: "Your Finote password was changed. Sign in again with your new password.",
+        href: "/settings",
+      });
+    } catch (notificationError) {
+      console.error("Password change notification could not be created:", notificationError.message);
+    }
+    return res.status(200).json({ message: "Password changed. Sign in again with your new password." });
+  } catch (error) {
+    console.error("Password change failed:", error.message);
+    return res.status(500).json({ error: "Could not change password." });
+  }
+}
+
 module.exports = {
   register,
   verifyEmail,
@@ -583,4 +628,5 @@ module.exports = {
   forgotPassword,
   verifyResetCode,
   resetPassword,
+  changePassword,
 };

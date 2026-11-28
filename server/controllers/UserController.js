@@ -6,6 +6,18 @@ const {
   isValidName,
 } = require("../services/ProfileCompletion");
 const { searchAddresses } = require("../services/AddressLookup");
+const bcrypt = require("bcryptjs");
+const Session = require("../models/Session");
+const Note = require("../models/Note");
+const Notebook = require("../models/Notebook");
+const StudyMaterial = require("../models/StudyMaterial");
+const StudyProgress = require("../models/StudyProgress");
+const Schedule = require("../models/Schedule");
+const ScheduleReminder = require("../models/ScheduleReminder");
+const Notification = require("../models/Notification");
+const LearningActivity = require("../models/LearningActivity");
+const Suggestion = require("../models/Suggestion");
+const User = require("../models/User");
 
 const additionalInfoFields = {
   school: 120,
@@ -449,10 +461,51 @@ function getProfile(req, res) {
   return res.status(200).json({ user: getPublicProfile(req.user) });
 }
 
+async function deleteAccount(req, res) {
+  const password = String(req.body?.password || "");
+  if (!password) return res.status(400).json({ error: "Enter your password to delete your account." });
+  try {
+    const user = await User.findById(req.user._id).select("+passwordHash");
+    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+      return res.status(400).json({ error: "Your password is incorrect." });
+    }
+    const owner = user._id;
+    const schedules = await Schedule.find({ user: owner }).select("_id").lean();
+    await Promise.all([
+      StudyProgress.deleteMany({ user: owner }),
+      StudyMaterial.deleteMany({ user: owner }),
+      LearningActivity.deleteMany({ user: owner }),
+      Note.deleteMany({ user: owner }),
+      Notebook.deleteMany({ user: owner }),
+      ScheduleReminder.deleteMany({ schedule: { $in: schedules.map(({ _id }) => _id) } }),
+      Schedule.deleteMany({ user: owner }),
+      Notification.deleteMany({ user: owner }),
+      Suggestion.deleteMany({ user: owner }),
+      Session.deleteMany({ user: owner }),
+    ]);
+
+    let cleanupWarning;
+    if (user.profilePicturePublicId) {
+      try {
+        await deleteFromCloudinary(getCloudinary(), user.profilePicturePublicId);
+      } catch (error) {
+        cleanupWarning = "Your account and data were deleted, but the profile image could not be removed from Cloudinary.";
+        console.error("Deleted account profile image cleanup failed:", error.message);
+      }
+    }
+    await user.deleteOne();
+    return res.status(200).json({ message: "Your account and account data were deleted.", ...(cleanupWarning ? { warning: cleanupWarning } : {}) });
+  } catch (error) {
+    console.error("Account deletion failed:", error.message);
+    return res.status(500).json({ error: "Could not complete account deletion. Contact support before retrying." });
+  }
+}
+
 module.exports = {
   completeProfile,
   deleteProfilePicture,
   getProfile,
   searchAddress,
   uploadProfilePicture,
+  deleteAccount,
 };

@@ -1,4 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createRefreshCoordinator,
+  isConfirmedAuthenticationFailure,
+  requestWithAuthRefresh,
+} from "./authenticatedRequest";
 
 const AuthContext = createContext(null);
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -43,16 +48,33 @@ async function request(path, options = {}) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [accessToken, setAccessToken] = useState("");
   const [status, setStatus] = useState("loading");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const accessTokenRef = useRef("");
+  const refreshSession = useMemo(
+    () => createRefreshCoordinator(
+      () => request("/auth/refresh", { method: "POST", body: "{}" })
+    ),
+    []
+  );
+
+  const updateAccessToken = useCallback((token) => {
+    accessTokenRef.current = token;
+  }, []);
+
+  const clearAuthentication = useCallback(() => {
+    updateAccessToken("");
+    setUser(null);
+    setStatus("ready");
+  }, [updateAccessToken]);
 
   const applySession = useCallback(async (session) => {
-    setAccessToken(session.accessToken);
+    updateAccessToken(session.accessToken);
     const profile = await request("/users/me", { headers: { authorization: `Bearer ${session.accessToken}` } });
     setUser(profile.user);
     setStatus("ready");
     return profile.user;
-  }, []);
+  }, [updateAccessToken]);
 
   const signIn = useCallback(async (email, password, rememberMe) => {
     const session = await request("/auth/login", { method: "POST", body: JSON.stringify({ email, password, rememberMe }) });
@@ -61,49 +83,60 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     try { await request("/auth/logout", { method: "POST", body: "{}" }); }
-    finally { setAccessToken(""); setUser(null); setStatus("ready"); }
-  }, []);
+    finally { clearAuthentication(); }
+  }, [clearAuthentication]);
 
-  const apiRequest = useCallback(async (path, options = {}) => {
-    let token = accessToken;
-    if (!token) {
-      const session = await request("/auth/refresh", { method: "POST", body: "{}" });
-      token = session.accessToken;
-      if (!token) {
-        const error = new Error("Authentication required.");
-        error.status = 401;
-        throw error;
-      }
-      setAccessToken(token);
-    }
-    try {
-      return await request(path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } });
-    } catch (error) {
-      if (!/authentication|required|expired|invalid access|session is no longer valid/i.test(error.message)) throw error;
-      const session = await request("/auth/refresh", { method: "POST", body: "{}" });
-      setAccessToken(session.accessToken);
-      return request(path, { ...options, headers: { ...options.headers, authorization: `Bearer ${session.accessToken}` } });
-    }
-  }, [accessToken]);
+  const apiRequest = useCallback((path, options = {}) => requestWithAuthRefresh({
+    path,
+    options,
+    request,
+    refreshSession,
+    getAccessToken: () => accessTokenRef.current,
+    setAccessToken: updateAccessToken,
+    onUnauthorized: clearAuthentication,
+  }), [clearAuthentication, refreshSession, updateAccessToken]);
+
+  const retrySessionCheck = useCallback(() => {
+    setRestoreAttempt((attempt) => attempt + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    const restoreSession = async () => {
+      setStatus("loading");
       try {
-        const session = await request("/auth/refresh", { method: "POST", body: "{}" });
+        const session = await refreshSession();
         if (!session.accessToken) {
-          if (active) setStatus("ready");
+          if (active) clearAuthentication();
           return;
         }
         if (!active) return;
         const profile = await request("/users/me", { headers: { authorization: `Bearer ${session.accessToken}` } });
-        if (active) { setAccessToken(session.accessToken); setUser(profile.user); setStatus("ready"); }
-      } catch { if (active) setStatus("ready"); }
-    })();
+        if (active) {
+          updateAccessToken(session.accessToken);
+          setUser(profile.user);
+          setStatus("ready");
+        }
+      } catch (error) {
+        if (!active) return;
+        if (isConfirmedAuthenticationFailure(error)) clearAuthentication();
+        else setStatus("error");
+      }
+    };
+    restoreSession();
     return () => { active = false; };
-  }, []);
+  }, [clearAuthentication, restoreAttempt, refreshSession, updateAccessToken]);
 
-  const value = useMemo(() => ({ user, status, isAuthenticated: Boolean(user), signIn, signOut, apiRequest, setUser }), [user, status, signIn, signOut, apiRequest]);
+  const value = useMemo(() => ({
+    user,
+    status,
+    isAuthenticated: Boolean(user),
+    signIn,
+    signOut,
+    apiRequest,
+    setUser,
+    retrySessionCheck,
+  }), [user, status, signIn, signOut, apiRequest, retrySessionCheck]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

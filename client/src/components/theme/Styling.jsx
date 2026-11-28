@@ -47,7 +47,7 @@ export default function Styling() {
 
     // Backgrounds (dark: secondary sits lighter than primary, like white on #FAFAFA in light)
     primaryBg: darkMode ? 'bg-[#171717]' : 'bg-[#FAFAFA]',
-    secondaryBg: darkMode ? 'bg-[#121212]' : 'bg-[#F7F7F7]',
+    secondaryBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
     sidebarCanvasBg: darkMode ? 'bg-[#090A0F]' : 'bg-[#F3F4FA]',
     sidebarBg: darkMode ? 'bg-[#12141B]' : 'bg-[#FAFAFD]',
     sidebarActiveBg: darkMode ? 'bg-[#242642]' : 'bg-[#E9E9FF]',
@@ -95,15 +95,15 @@ export default function Styling() {
       : 'text-gray-600 hover:text-blue-700',
 
     // Borders / dividers
-    border: darkMode ? 'border-[#3A3A3A]' : 'border-[#E0E0E0]',
+    border: darkMode ? 'border-[#262626]' : 'border-[#E0E0E0]',
     divide: darkMode ? 'divide-[#3A3A3A]' : 'divide-[#E0E0E0]',
 
     // Hovers
-    primaryBgHover: darkMode ? 'hover:bg-[#1f1f1f]' : 'hover:bg-[#f0f0f0]',
-    secondaryBgHover: darkMode ? 'hover:bg-[#1E1E1E] cursor-pointer' : 'hover:bg-[#F0F0F0] cursor-pointer',
+    primaryBgHover: darkMode ? 'hover:bg-[#1f1f1f] cursor-pointer' : 'hover:bg-[#f0f0f0] cursor-pointer',
+    secondaryBgHover: darkMode ? 'hover:bg-[#262626] cursor-pointer' : 'hover:bg-[#EDEDED] cursor-pointer',
     headerHover: darkMode ? 'hover:bg-[#2e2e2e]' : 'hover:bg-[#f0f0f0]',
 
-    secondaryBgActive: darkMode ? 'bg-[#1E1E1E]' : 'bg-[#F0F0F0]',
+    secondaryBgActive: darkMode ? 'bg-[#262626]' : 'bg-[#EDEDED]',
 
 
     // Inputs

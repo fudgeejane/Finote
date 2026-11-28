@@ -109,7 +109,7 @@ function NotebookGridSkeleton({ styles }) {
                         </div>
                     </article>
                 ))}
-                <div className={`flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border border-dashed ${styles.border}`}>
+                <div className={`flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border border-dashed ${styles.border} $${styles.secondaryBg}`}>
                     <span className={`${shimmer} h-5 w-5 rounded-full`} />
                     <span className={`${shimmer} h-3 w-24`} />
                 </div>
@@ -377,7 +377,7 @@ export default function HomePage() {
                             className={`flex min-h-36 flex-col items-center justify-center cursor-pointer 
                                         gap-2.5 rounded-lg border border-dashed p-4 text-center text-sm transition  
                                         disabled:cursor-not-allowed disabled:opacity-50
-                                        ${styles.buttonFrost} `}
+                                        ${styles.secondaryBg} ${styles.secondaryBgHover} ${styles.border}`}
                         >
                             <BadgePlus className="h-5 w-5" />
                             <span>{visibleNotebooks.length ? "Create Notebook" : "Create your first notebook"}</span>

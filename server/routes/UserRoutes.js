@@ -7,6 +7,7 @@ const {
   getProfile,
   searchAddress,
   uploadProfilePicture,
+  deleteAccount,
 } = require("../controllers/UserController");
 
 const router = express.Router();
@@ -41,5 +42,6 @@ router.post(
   uploadProfilePicture
 );
 router.delete("/profile-picture", RequireAuth, deleteProfilePicture);
+router.delete("/account", RequireAuth, deleteAccount);
 
 module.exports = router;

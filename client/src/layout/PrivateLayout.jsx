@@ -226,6 +226,7 @@ export default function PrivateLayout() {
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
     "Account";
+  const isSettingsPage = location.pathname.startsWith("/settings");
 
   return (
      <div className={`flex min-h-dvh flex-col ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
@@ -484,8 +485,8 @@ export default function PrivateLayout() {
           </section>
         </div>
       )}
-      <main className={`mx-auto w-full min-w-0 max-w-7xl flex-1 p-6  ${styles.themeTransition}`}>        
-        <BreadCrumbs />
+      <main className={`mx-auto w-full min-w-0 max-w-7xl flex-1 ${isSettingsPage ? "px-4 pb-6 pt-0 sm:p-6" : "p-6"} ${styles.themeTransition}`}>
+        {!isSettingsPage && <BreadCrumbs />}
         <Outlet />
       </main>
       {!location.pathname.startsWith("/mock-exams/") && <FinnieChat />}

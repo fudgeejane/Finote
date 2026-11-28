@@ -12,7 +12,9 @@ const {
   forgotPassword,
   verifyResetCode,
   resetPassword,
+  changePassword,
 } = require("../controllers/AuthController");
+const RequireAuth = require("../middlewares/RequireAuth");
 
 const router = express.Router();
 
@@ -128,6 +130,7 @@ router.post(
 
 router.post("/verify-reset-code", resetAttemptLimiter, verifyResetCode);
 router.post("/reset-password", resetAttemptLimiter, resetPassword);
+router.post("/change-password", RequireAuth, resetAttemptLimiter, changePassword);
 router.post(
   "/forgot-password",
   validateEmail,
