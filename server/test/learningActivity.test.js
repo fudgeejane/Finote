@@ -78,6 +78,20 @@ test("summary deduplicates activity days and calculates the streak in the reques
   assert.equal(result.body.timezone, "Pacific/Kiritimati");
 });
 
+test("streak remains active for 24 hours after the latest qualifying activity", async () => {
+  const occurredAt = new Date(Date.now() - 23 * 60 * 60 * 1000);
+  await LearningActivity.create({ user: user._id, eventId: "recent", type: "note-created", reference: note._id, timezone: "UTC", occurredAt });
+  const active = await request("/api/learning-activity?timezone=UTC", token);
+  assert.equal(active.body.streak, 1);
+  assert.equal(new Date(active.body.streakExpiresAt).getTime(), occurredAt.getTime() + 24 * 60 * 60 * 1000);
+
+  await LearningActivity.deleteMany({ user: user._id });
+  await LearningActivity.create({ user: user._id, eventId: "expired", type: "note-created", reference: note._id, timezone: "UTC", occurredAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+  const expired = await request("/api/learning-activity?timezone=UTC", token);
+  assert.equal(expired.body.streak, 0);
+  assert.equal(expired.body.streakExpiresAt, null);
+});
+
 test("note creation and exam submission record server-authoritative progress", async () => {
   const created = await request("/api/notes", token, { method: "POST", body: JSON.stringify({ notebookId: String(notebook._id), title: "Fresh note", timezone: "UTC" }) });
   assert.equal(created.status, 201);

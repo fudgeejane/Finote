@@ -58,13 +58,13 @@ export default function ProgressPage() {
             </header>
             <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Learning summary">
                 {[
-                    { label: "Current streak", value: `${summary.streak} ${summary.streak === 1 ? "day" : "days"}`, Icon: Flame },
+                    { label: "Current streak", value: `${summary.streak} ${summary.streak === 1 ? "day" : "days"}`, Icon: summary.streak > 0 ? Flame : null },
                     { label: "Exam submissions", value: exams.total, Icon: ClipboardCheck },
                     { label: "Average scored exam", value: exams.average == null ? "—" : `${exams.average}%`, Icon: Award },
                     { label: "Flashcard rounds", value: flashcards.sessions, Icon: BookOpenCheck },
                 ].map(({ label, value, Icon }) => (
                     <article key={label} className={`rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
-                        <Icon className={`h-5 w-5 ${styles.blueText}`} aria-hidden="true" />
+                        {Icon && <Icon className={`h-5 w-5 ${styles.blueText}`} aria-hidden="true" />}
                         <p className={`mt-3 text-xs ${styles.secondaryText}`}>{label}</p>
                         <p className="mt-1 text-xl font-bold">{value}</p>
                     </article>

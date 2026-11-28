@@ -62,7 +62,7 @@ function StudyStreakSkeleton() {
 
 export default function HomePage() {
     const styles = Styling();
-    const { activity, activityError, activityLoading, busy, createNotebook, deleteNotebook, editNotebook, error, greetingName, loadError, loading, modal, openMenuId, setActivityError, setActivityLoading, setActivityRetry, setError, setModal, setOpenMenuId, setReloadToken, setSortBy, sortBy, visibleNotebooks } = useHome();
+    const { activity, activityError, activityLoading, busy, createNotebook, deleteNotebook, editNotebook, error, greetingName, loadError, loading, modal, openMenuId, retryActivity, setError, setModal, setOpenMenuId, setReloadToken, setSortBy, sortBy, visibleNotebooks } = useHome();
     return (
         <div className={`mx-auto w-full max-w-[1440px] space-y-4 ${styles.primaryText} ${styles.themeTransition}`}>
             <section className={`border-b pb-4 ${styles.border}`}>
@@ -80,7 +80,7 @@ export default function HomePage() {
                 ) : activityError ? (
                     <div className={`flex flex-wrap items-center gap-3 text-sm ${styles.secondaryText}`}>
                         <span role="alert">Could not load study streak: {activityError}</span>
-                        <button type="button" onClick={() => { setActivityLoading(true); setActivityError(""); setActivityRetry((value) => value + 1); }} className={`rounded-lg px-3 py-1.5 underline ${styles.headerNavText}`}>Retry</button>
+                        <button type="button" onClick={retryActivity} className={`rounded-lg px-3 py-1.5 underline ${styles.headerNavText}`}>Retry</button>
                     </div>
                 ) : (
                     <Link
@@ -89,7 +89,7 @@ export default function HomePage() {
                         className="flex flex-wrap items-center gap-x-5 gap-y-3 focus-visible:outline-2 focus-visible:outline-offset-4"
                     >
                         <div className="flex items-center gap-1.5">
-                            <Flame className={`h-6 w-6 ${styles.streakIconText}`} fill="currentColor" aria-hidden="true" />
+                            {(activity?.streak || 0) > 0 && <Flame className={`h-6 w-6 ${styles.streakIconText}`} fill="currentColor" aria-hidden="true" />}
                             <span className="font-serif text-3xl font-bold leading-none">{activity?.streak || 0}</span>
                             <span className={`text-sm ${styles.secondaryText}`}>{(activity?.streak || 0) === 1 ? "day" : "days"}</span>
                         </div>

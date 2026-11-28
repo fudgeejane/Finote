@@ -16,9 +16,13 @@ async function summary(req, res) {
     .sort({ occurredAt: -1 }).limit(10000).select("type reference title score session cardsReviewed gotIt reviewAgain timezone occurredAt").lean();
   const activeDates = new Set(events.map((item) => dayKey(item.occurredAt, item.timezone || zone)));
   const today = dayKey(new Date(), zone);
+  const now = new Date();
   let streak = 0;
   let cursor = activeDates.has(today) ? today : shiftDay(today, -1);
   while (activeDates.has(cursor)) { streak += 1; cursor = shiftDay(cursor, -1); }
+  const lastActivityAt = events[0]?.occurredAt;
+  const streakExpiresAt = lastActivityAt ? new Date(new Date(lastActivityAt).getTime() + 24 * 60 * 60 * 1000) : null;
+  if (!streakExpiresAt || now >= streakExpiresAt) streak = 0;
   const todayWeekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const start = shiftDay(today, -((todayWeekday + 6) % 7));
   const end = shiftDay(start, 6);
@@ -52,6 +56,6 @@ async function summary(req, res) {
       return { type: "note-created", title: note?.title || item.title || "Deleted note", occurredAt: item.occurredAt, detail: "Note created", href: note ? `/notes?notebookId=${encodeURIComponent(String(note.notebook))}` : null };
     }),
   ].sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt)).slice(0, 20);
-  return res.json({ streak, days, timezone: zone, week: { start, end, label: "Monday through Sunday calendar week" }, exams: { total: exams.length, scored: scored.length, average, trend: scored.slice(-20).map(({ score, occurredAt }) => ({ score, date: occurredAt })), recent: recentAttempts }, flashcards: { sessions: sessions.length, cardsReviewed: sessions.reduce((sum, item) => sum + (item.cardsReviewed || 0), 0), gotIt: sessions.reduce((sum, item) => sum + (item.gotIt || 0), 0), reviewAgain: sessions.reduce((sum, item) => sum + (item.reviewAgain || 0), 0), recent: recentSessions }, recentActivity });
+  return res.json({ streak, streakExpiresAt: streak ? streakExpiresAt : null, days, timezone: zone, week: { start, end, label: "Monday through Sunday calendar week" }, exams: { total: exams.length, scored: scored.length, average, trend: scored.slice(-20).map(({ score, occurredAt }) => ({ score, date: occurredAt })), recent: recentAttempts }, flashcards: { sessions: sessions.length, cardsReviewed: sessions.reduce((sum, item) => sum + (item.cardsReviewed || 0), 0), gotIt: sessions.reduce((sum, item) => sum + (item.gotIt || 0), 0), reviewAgain: sessions.reduce((sum, item) => sum + (item.reviewAgain || 0), 0), recent: recentSessions }, recentActivity });
 }
 module.exports = { record, summary, dayKey };

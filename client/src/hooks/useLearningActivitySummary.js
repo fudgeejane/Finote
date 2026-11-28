@@ -17,6 +17,16 @@ export default function useLearningActivitySummary() {
       .catch((reason) => { if (active) { setLoadedUserId(user?.id || ""); setError(reason.message || "Could not load learning progress."); setStatus("error"); } });
     return () => { active = false; };
   }, [apiRequest, revision, user?.id]);
+
+  useEffect(() => {
+    if (!summary?.streakExpiresAt || summary.streak === 0) return undefined;
+    const expiresIn = new Date(summary.streakExpiresAt).getTime() - Date.now();
+    const timeout = window.setTimeout(() => {
+      setSummary((current) => current ? { ...current, streak: 0 } : current);
+    }, Math.max(0, expiresIn));
+    return () => window.clearTimeout(timeout);
+  }, [summary]);
+
   const sameUser = loadedUserId === (user?.id || "");
   return { summary: sameUser ? summary : null, status: sameUser ? status : "loading", error: sameUser ? error : "", retry };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
-import fetchLearningActivitySummary from "../../utils/learningActivitySummary";
+import useLearningActivitySummary from "../../hooks/useLearningActivitySummary";
 import { sortNotebooks } from "./homeHelpers";
 
 const MIN_NOTEBOOK_LOADING_MS = 2000;
@@ -15,32 +15,11 @@ export function useHome() {
     const [error, setError] = useState("");
     const [loadError, setLoadError] = useState("");
     const [reloadToken, setReloadToken] = useState(0);
-    const [activity, setActivity] = useState(null);
-    const [activityLoading, setActivityLoading] = useState(true);
-    const [activityError, setActivityError] = useState("");
-    const [activityRetry, setActivityRetry] = useState(0);
+    const { summary: activity, status: activityStatus, error: activityError, retry: retryActivity } = useLearningActivitySummary();
     const { user, apiRequest } = useAuth();
 
     const visibleNotebooks = sortNotebooks(notebooks, sortBy);
     const greetingName = user?.firstName || user?.email?.split("@")[0] || "there";
-
-    useEffect(() => {
-        let active = true;
-        fetchLearningActivitySummary(apiRequest)
-            .then((result) => {
-                if (active) {
-                    setActivity(result);
-                    setActivityError("");
-                }
-            })
-            .catch((requestError) => {
-                if (active) setActivityError(requestError.message || "Could not load learning activity.");
-            })
-            .finally(() => {
-                if (active) setActivityLoading(false);
-            });
-        return () => { active = false; };
-    }, [apiRequest, activityRetry, user?.id]);
 
     useEffect(() => {
         let active = true;
@@ -124,7 +103,7 @@ export function useHome() {
     return {
         activity,
         activityError,
-        activityLoading,
+        activityLoading: activityStatus === "loading",
         busy,
         createNotebook,
         deleteNotebook,
@@ -135,9 +114,7 @@ export function useHome() {
         loading,
         modal,
         openMenuId,
-        setActivityError,
-        setActivityLoading,
-        setActivityRetry,
+        retryActivity,
         setError,
         setModal,
         setOpenMenuId,
