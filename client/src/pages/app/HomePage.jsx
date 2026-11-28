@@ -1,85 +1,31 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-    Flame,
-    BadgePlus,
-    Ellipsis,
-    ArrowUpDown,
-} from "lucide-react";
+import { useHome } from "../../features/home/useHome";
 import Styling from "../../components/theme/Styling";
+import { Link } from "react-router-dom";
+import { Flame, BadgePlus, Ellipsis, ArrowUpDown } from "lucide-react";
 import NotebookModal from "../../components/utils/notes/NotebookModal";
-import { useAuth } from "../../auth/AuthContext";
-import fetchLearningActivitySummary from "../../utils/learningActivitySummary";
 
-const MIN_NOTEBOOK_LOADING_MS = 2000;
 const NOTEBOOK_GRID_CLASSES = "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4";
 
 function NotebookCard({ notebook, styles, menuOpen, onToggleMenu, onEdit, onDelete }) {
     return (
-        <article
-            className={`group relative rounded-lg transition border ${styles.border} ${menuOpen ? "z-20" : "z-0"}`}
-        >
-            <Link
-                to={`/notes?notebookId=${encodeURIComponent(notebook.id)}`}
-                className={`block overflow-hidden rounded-lg transition ${styles.secondaryBg} ${styles.secondaryBgHover}`}
-            >
-                {/* Header */}
+        <article className={`group relative rounded-lg transition border ${styles.border} ${menuOpen ? "z-20" : "z-0"}`}>
+            <Link to={`/notes?notebookId=${encodeURIComponent(notebook.id)}`} className={`block overflow-hidden rounded-lg transition ${styles.secondaryBg} ${styles.secondaryBgHover}`}>
                 <div className="flex h-28 flex-col justify-between p-4">
-                    <span className={`text-[10px] font-bold uppercase tracking-[0.14em] ${styles.blueText}`}>
-                        Notebook
-                    </span>
-
-                    <span className={`truncate font-serif text-xl font-semibold ${styles.primaryText}`}>
-                        {notebook.title}
-                    </span>
+                    <span className={`text-[10px] font-bold uppercase tracking-[0.14em] ${styles.blueText}`}>Notebook</span>
+                    <span className={`truncate font-serif text-xl font-semibold ${styles.primaryText}`}>{notebook.title}</span>
                 </div>
-
-                {/* Footer - kasama sa hover */}
                 <div className="flex items-center justify-between gap-2 px-4 py-4">
-                    <p className={`truncate text-xs ${styles.secondaryText}`}>
-                        {notebook.noteCount} {notebook.noteCount === 1 ? "note" : "notes"}
-                    </p>
+                    <p className={`truncate text-xs ${styles.secondaryText}`}>{notebook.noteCount} {notebook.noteCount === 1 ? "note" : "notes"}</p>
                 </div>
             </Link>
-
-            {/* Ellipsis */}
             <div className="absolute bottom-1.5 right-4 z-30">
-                <button
-                    type="button"
-                    aria-label={`Actions for ${notebook.title}`}
-                    aria-expanded={menuOpen}
-                    className={`rounded-full p-1.5 transition ${styles.headerNavText} ${styles.secondaryBgHover}`}
-                    onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onToggleMenu();
-                    }}
-                >
+                <button type="button" aria-label={`Actions for ${notebook.title}`} aria-expanded={menuOpen} className={`rounded-full p-1.5 transition ${styles.headerNavText} ${styles.secondaryBgHover}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onToggleMenu(); }}>
                     <Ellipsis className="h-4 w-4" />
                 </button>
-
                 {menuOpen && (
-                    <div
-                        role="menu"
-                        className={`absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}
-                    >
-                        <button
-                            type="button"
-                            role="menuitem"
-                            onClick={onEdit}
-                            className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}
-                        >
-                            Edit
-                        </button>
-
-                        <button
-                            type="button"
-                            role="menuitem"
-                            onClick={onDelete}
-                            className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}
-                        >
-                            Delete
-                        </button>
+                    <div role="menu" className={`absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}>
+                        <button type="button" role="menuitem" onClick={onEdit} className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}>Edit</button>
+                        <button type="button" role="menuitem" onClick={onDelete} className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}>Delete</button>
                     </div>
                 )}
             </div>
@@ -88,31 +34,17 @@ function NotebookCard({ notebook, styles, menuOpen, onToggleMenu, onEdit, onDele
 }
 
 function NotebookGridSkeleton({ styles }) {
-    const placeholders = Array.from({ length: 3 }, (_, index) => index);
+    const placeholders = [0, 1, 2];
     const shimmer = "motion-safe:animate-pulse rounded bg-current/10";
-
     return (
         <div role="status" aria-busy="true" className="space-y-3">
             <div aria-hidden="true" className={NOTEBOOK_GRID_CLASSES}>
                 {placeholders.map((index) => (
-                    <article
-                        key={index}
-                        className={`overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg}`}
-                    >
-                        <div className={`flex h-28 flex-col justify-between p-4 ${styles.secondaryBg}`}>
-                            <span className={`${shimmer} h-2.5 w-16`} />
-                            <span className={`${shimmer} h-5 w-3/5`} />
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2">
-                            <span className={`${shimmer} h-3 w-12`} />
-                            <span className={`${shimmer} h-4 w-4`} />
-                        </div>
+                    <article key={index} className={`overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg}`}>
+                        <div className="flex h-28 flex-col justify-between p-4"><span className={`${shimmer} h-2.5 w-16`} /><span className={`${shimmer} h-5 w-3/5`} /></div>
+                        <div className="flex items-center justify-between px-4 py-2"><span className={`${shimmer} h-3 w-12`} /><span className={`${shimmer} h-4 w-4`} /></div>
                     </article>
                 ))}
-                <div className={`flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border border-dashed ${styles.border} $${styles.secondaryBg}`}>
-                    <span className={`${shimmer} h-5 w-5 rounded-full`} />
-                    <span className={`${shimmer} h-3 w-24`} />
-                </div>
             </div>
         </div>
     );
@@ -120,146 +52,17 @@ function NotebookGridSkeleton({ styles }) {
 
 function StudyStreakSkeleton() {
     const shimmer = "motion-safe:animate-pulse rounded bg-current/10";
-    const days = Array.from({ length: 7 }, (_, index) => index);
-
     return (
         <div aria-hidden="true" className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <div className="flex items-center gap-1.5">
-                <span className={`${shimmer} h-6 w-6 rounded-full`} />
-                <span className={`${shimmer} h-9 w-8`} />
-                <span className={`${shimmer} h-4 w-12`} />
-            </div>
-            <div className="flex items-center gap-2">
-                {days.map((day) => (
-                    <div key={day} className="flex flex-col items-center gap-1">
-                        <span className={`${shimmer} h-5 w-5 rounded-full`} />
-                        <span className={`${shimmer} h-3 w-6`} />
-                    </div>
-                ))}
-            </div>
+            <div className="flex items-center gap-1.5"><span className={`${shimmer} h-6 w-6 rounded-full`} /><span className={`${shimmer} h-9 w-8`} /></div>
+            <div className="flex items-center gap-2">{[0, 1, 2, 3, 4, 5, 6].map((day) => <span key={day} className={`${shimmer} h-5 w-5 rounded-full`} />)}</div>
         </div>
     );
 }
 
-function getNotebookUpdateTime(notebook) {
-    const time = Date.parse(notebook.lastEditedAt ?? notebook.updatedAt ?? notebook.createdAt ?? "");
-    return Number.isNaN(time) ? 0 : time;
-}
-
 export default function HomePage() {
-    const [notebooks, setNotebooks] = useState([]);
-    const [sortBy, setSortBy] = useState("recent");
-    const [openMenuId, setOpenMenuId] = useState(null);
-    const [modal, setModal] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [loadError, setLoadError] = useState("");
-    const [reloadToken, setReloadToken] = useState(0);
-    const [activity, setActivity] = useState(null);
-    const [activityLoading, setActivityLoading] = useState(true);
-    const [activityError, setActivityError] = useState("");
-    const [activityRetry, setActivityRetry] = useState(0);
     const styles = Styling();
-    const { user, apiRequest } = useAuth();
-
-    const visibleNotebooks = [...notebooks].sort((left, right) => {
-        const titleOrder = left.title.localeCompare(right.title, undefined, { sensitivity: "base" });
-        if (sortBy === "name-asc") return titleOrder;
-        if (sortBy === "name-desc") return -titleOrder;
-
-        const updateOrder = getNotebookUpdateTime(right) - getNotebookUpdateTime(left);
-        if (updateOrder !== 0) return sortBy === "oldest" ? -updateOrder : updateOrder;
-        return titleOrder;
-    });
-    const greetingName = user?.firstName || user?.email?.split("@")[0] || "there";
-    useEffect(() => {
-        let active = true;
-        fetchLearningActivitySummary(apiRequest)
-            .then((result) => { if (active) { setActivity(result); setActivityError(""); } })
-            .catch((loadError) => { if (active) setActivityError(loadError.message || "Could not load learning activity."); })
-            .finally(() => { if (active) setActivityLoading(false); });
-        return () => { active = false; };
-    }, [apiRequest, activityRetry, user?.id]);
-    useEffect(() => {
-        let active = true;
-        const loadNotebooks = async () => {
-            const loadingStartedAt = Date.now();
-            setLoading(true);
-            setError("");
-            setLoadError("");
-            try {
-                const response = await apiRequest("/notebooks");
-                if (active) setNotebooks(response.notebooks);
-            } catch (loadError) {
-                if (active) {
-                    setError(loadError.message);
-                    setLoadError(loadError.message);
-                }
-            } finally {
-                const remainingLoadingMs = MIN_NOTEBOOK_LOADING_MS - (Date.now() - loadingStartedAt);
-                if (remainingLoadingMs > 0) {
-                    await new Promise((resolve) => window.setTimeout(resolve, remainingLoadingMs));
-                }
-                if (active) setLoading(false);
-            }
-        };
-        loadNotebooks();
-        return () => { active = false; };
-    }, [apiRequest, reloadToken, user?.id]);
-
-    async function createNotebook(title) {
-        setBusy(true);
-        setError("");
-        try {
-            const response = await apiRequest("/notebooks", {
-                method: "POST",
-                body: JSON.stringify({ name: title }),
-            });
-            setNotebooks((items) => [response.notebook, ...items]);
-            setModal(null);
-        } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    async function editNotebook(title) {
-        setBusy(true);
-        setError("");
-        try {
-            const response = await apiRequest(`/notebooks/${modal.notebook.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ name: title }),
-            });
-            setNotebooks((items) =>
-                items.map((item) => item.id === response.notebook.id ? response.notebook : item)
-            );
-            setModal(null);
-            setOpenMenuId(null);
-        } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    async function deleteNotebook() {
-        setBusy(true);
-        setError("");
-        try {
-            await apiRequest(`/notebooks/${modal.notebook.id}`, { method: "DELETE" });
-            setNotebooks((items) => items.filter((item) => item.id !== modal.notebook.id));
-            setModal(null);
-            setOpenMenuId(null);
-        } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setBusy(false);
-        }
-    }
-
+    const { activity, activityError, activityLoading, busy, createNotebook, deleteNotebook, editNotebook, error, greetingName, loadError, loading, modal, openMenuId, setActivityError, setActivityLoading, setActivityRetry, setError, setModal, setOpenMenuId, setReloadToken, setSortBy, sortBy, visibleNotebooks } = useHome();
     return (
         <div className={`mx-auto w-full max-w-[1440px] space-y-4 ${styles.primaryText} ${styles.themeTransition}`}>
             <section className={`border-b pb-4 ${styles.border}`}>
@@ -406,3 +209,4 @@ export default function HomePage() {
         </div>
     );
 }
+
