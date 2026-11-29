@@ -21,8 +21,8 @@ function Panel({ styles, title, children, className = "" }) {
 function NextSteps({ styles }) {
     const links = [
         { label: "Create a note", to: "/notes", Icon: FilePlus2 },
-        { label: "Practice flashcards", to: "/study-tools?tab=flashcards", Icon: BookOpenCheck },
-        { label: "Take a mock exam", to: "/study-tools?tab=mock-exams", Icon: ClipboardCheck },
+        { label: "Practice flashcards", to: "/flashcards", Icon: BookOpenCheck },
+        { label: "Take a mock exam", to: "/mock-exams", Icon: ClipboardCheck },
     ];
     return (
         <Panel styles={styles} title="Choose a next step">

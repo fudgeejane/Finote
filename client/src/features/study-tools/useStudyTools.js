@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
 import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
 import toast from "react-hot-toast";
 
-const EMPTY_LOCATION_STATE = {};
 const MIN_LOADING_DURATION_MS = 2000;
 
-export function useStudyTools() {
+export function useStudyTools(activeTab) {
     const { darkMode } = useDarkMode();
     const { user, apiRequest } = useAuth();
-    const location = useLocation();
     const navigate = useNavigate();
-    const requestedTab = location.state?.tab || new URLSearchParams(location.search).get("tab");
-    const activeTab = requestedTab === "mock-exams" ? "mock-exams" : "flashcards";
-    const locationState = location.state && typeof location.state === "object"
-        ? location.state
-        : EMPTY_LOCATION_STATE;
     const skeletonFill = darkMode ? "bg-white/10" : "bg-gray-200";
     const [notes, setNotes] = useState([]);
     const [notebooks, setNotebooks] = useState([]);
@@ -62,15 +55,6 @@ export function useStudyTools() {
             document.removeEventListener("keydown", closeOnEscape);
         };
     }, [menuItemId]);
-
-    useEffect(() => {
-        if (location.search) {
-            navigate(location.pathname, {
-                replace: true,
-                state: { ...locationState, tab: activeTab },
-            });
-        }
-    }, [activeTab, location.pathname, location.search, locationState, navigate]);
 
     useEffect(() => {
         let active = true;
@@ -137,5 +121,5 @@ export function useStudyTools() {
     };
 
 
-    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, exams, generateMaterial, itemMenuRef, location, locationState, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
+    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, exams, generateMaterial, itemMenuRef, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
 }

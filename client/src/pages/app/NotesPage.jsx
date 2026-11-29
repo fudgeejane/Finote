@@ -81,7 +81,7 @@ export default function NotesPage() {
                     query={query}
                     setQuery={setQuery}
                     createNote={createNote}
-                    onStudy={(tab) => navigate("/study-tools", { state: { tab } })}
+                    onStudy={(tab) => navigate(tab === "mock-exams" ? "/mock-exams" : "/flashcards")}
                     setMobileNotesOpen={setMobileNotesOpen}
                     setMobileEditorOpen={setMobileEditorOpen}
                     mobileNotesOpen={mobileNotesOpen}
@@ -172,7 +172,7 @@ export default function NotesPage() {
                                 canMoveCell={canMoveCell}
                                 getColumnCount={getColumnCount}
                             />
-                            <NotesActionsFooter onStudy={(tab) => navigate("/study-tools", { state: { tab } })} />
+                            <NotesActionsFooter onStudy={(tab) => navigate(tab === "mock-exams" ? "/mock-exams" : "/flashcards")} />
                         </>
                     ) : (
                         <div className="flex h-full items-center justify-center px-6 text-center">

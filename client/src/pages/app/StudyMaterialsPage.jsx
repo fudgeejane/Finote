@@ -1,79 +1,30 @@
 import { useStudyTools } from "../../features/study-tools/useStudyTools";
-import { BookOpen, ClipboardCheck, MoreHorizontal, BadgePlus, Timer, MessageCircle } from "lucide-react";
+import { MoreHorizontal, BadgePlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
 import FlashCardModal from "../../components/utils/study tools/FlashCardModal";
 import MockExamModal from "../../components/utils/study tools/MockExamModal";
-import FlashcardStudyNav from "../../components/utils/study tools/FlashcardStudyNav";
 
-export default function StudyToolsPage() {
+export default function StudyMaterialsPage({ type }) {
+    const activeTab = type;
     const styles = Styling();
-    const { activeTab, canCreate, darkMode, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, generateMaterial, itemMenuRef, location, locationState, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools();
+    const { canCreate, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, generateMaterial, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools(activeTab);
     return (
         <div className={`mx-auto space-y-4 ${styles.primaryText}`}>
             <header className={`border-b pb-4 sm:pb-6 ${styles.border}`}>
                 <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">
-                    Study Tools
+                    {activeTab === "flashcards" ? "Flashcards" : "Mock Exams"}
                 </h1>
                 <p className={`mt-2 text-sm ${styles.secondaryText}`}>
-                    Generate flashcard decks and mock exams from your notes to help you study and retain information.
+                    {activeTab === "flashcards"
+                        ? "Create and study flashcard decks generated from your notes."
+                        : "Create and take mock exams generated from your notes."}
                 </p>
-                <Link to="/pomodoro" className={`mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
-                    <Timer className="h-4 w-4" aria-hidden="true" />
-                    Start a Pomodoro session
-                </Link>
-                <Link to="/ai-chat" className={`ml-2 mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
-                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    Ask your study notes
-                </Link>
-                <div className="mt-3">
-                    <FlashcardStudyNav activeMode={activeTab === "flashcards" ? "flashcards" : undefined} styles={styles} />
-                </div>
             </header>
 
-        
-         
-            <section aria-label="Study materials">
+            <section aria-label={activeTab === "flashcards" ? "Flashcard decks" : "Mock exams"}>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div
-                        className={`inline-flex w-fit items-center rounded-lg border ${styles.border} ${styles.secondaryBg}`}
-                        role="tablist"
-                        aria-label="Study tools"
-                    >
-                        {[
-                            { id: "flashcards", label: "Flashcards", Icon: BookOpen },
-                            { id: "mock-exams", label: "Mock exams", Icon: ClipboardCheck },
-                        ].map(({ id, label, Icon }, index) => (
-                            <button
-                                key={id}
-                                type="button"
-                                role="tab"
-                                id={`study-tools-tab-${id}`}
-                                aria-controls="study-tools-panel"
-                                aria-selected={activeTab === id}
-                                onClick={() => navigate(location.pathname, {
-                                    replace: true,
-                                    state: { ...locationState, tab: id },
-                                })}
-                                className={`inline-flex  items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
-                                    index === 0 ? "rounded-l-lg" : ""
-                                } ${
-                                    index === 1 ? "rounded-r-lg" : ""
-                                } ${styles.studyFocusRing} ${
-                                    activeTab === id
-                                        ? darkMode
-                                            ? `${styles.blueBg2}`
-                                            : "bg-white text-gray-900 shadow-sm"
-                                        : `${styles.secondaryText} ${styles.secondaryBgHover} cursor-pointer`
-                                }`}
-                            >
-                                <Icon className="h-3 w-3" aria-hidden="true" />
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                         <label className="sr-only" htmlFor="study-tools-sort">Sort study materials</label>
                         <select
                             id="study-tools-sort"
@@ -100,8 +51,6 @@ export default function StudyToolsPage() {
 
                 <div
                     id="study-tools-panel"
-                    role="tabpanel"
-                    aria-labelledby={`study-tools-tab-${activeTab}`}
                     className="mt-4"
                 >
                     {notesLoading ? (
@@ -235,7 +184,7 @@ export default function StudyToolsPage() {
                                     {activeTab === "flashcards" ? "No flashcard decks yet" : "No mock exams yet"}
                                 </h2>
                                 <p className={`mt-2 max-w-md text-sm  ${styles.secondaryText}`}>
-                                    Create a note in one of your notebooks before generating study materials. <Link to="/home" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link>
+                                    Create a note in one of your notebooks before generating {activeTab === "flashcards" ? "flashcards" : "mock exams"}. <Link to="/home" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link>
                                 </p>
                             </div>
                         </div>

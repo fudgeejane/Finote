@@ -6,7 +6,7 @@ export default function FlashcardStudyNav({ activeMode, materialId, styles }) {
         {
             id: "flashcards",
             label: "Flashcards",
-            to: deckPath ? `/flashcards${deckPath}` : "/study-tools?tab=flashcards",
+            to: deckPath ? `/flashcards${deckPath}` : "/flashcards",
         },
         {
             id: "recall-rush",

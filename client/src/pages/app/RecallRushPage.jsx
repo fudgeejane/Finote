@@ -137,8 +137,8 @@ export default function RecallRushPage() {
                         Recall each answer from your saved flashcards. You have 10 lives and one minute per question.
                     </p>
                 </div>
-                <Link to="/study-tools" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
-                    Study Tools
+                <Link to="/flashcards" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
+                    Flashcards
                 </Link>
             </header>
             <FlashcardStudyNav activeMode="recall-rush" materialId={material?.id} styles={styles} />
@@ -172,7 +172,7 @@ export default function RecallRushPage() {
                             </ul>
                         ) : (
                             <p className={`mt-4 text-sm ${styles.secondaryText}`}>
-                                Create a flashcard deck in <Link to="/study-tools" className={styles.blueText}>Study Tools</Link> to begin.
+                                Create a flashcard deck in <Link to="/flashcards" className={styles.blueText}>Flashcards</Link> to begin.
                             </p>
                         )}
                     </section>

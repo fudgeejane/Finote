@@ -96,7 +96,7 @@ export default function AIChatPage() {
     return (
         <div className={`mx-auto flex h-[calc(100dvh-150px)] min-h-[520px] w-full max-w-7xl flex-col gap-4 ${styles.primaryText}`}>
             <header>
-                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">AI Study Chat</h1>
+                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">Finnie</h1>
                 <p className={`mt-1 text-sm ${styles.secondaryText}`}>Ask about your saved notes. Finnie retrieves relevant passages and tells you when your notes don’t contain an answer.</p>
             </header>
             <div className={`grid min-h-0 flex-1 overflow-hidden rounded-2xl border ${styles.border} ${styles.secondaryBg} md:grid-cols-[16rem_minmax(0,1fr)]`}>

@@ -165,8 +165,8 @@ export default function MatchingTypePage() {
                             Match each term from your flashcards with its saved definition.
                         </p>
                     </div>
-                    <Link to="/study-tools?tab=flashcards" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
-                        Study Tools
+                    <Link to="/flashcards" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
+                        Flashcards
                     </Link>
                 </div>
                 <FlashcardStudyNav activeMode="matching-type" materialId={material?.id || materialId} styles={styles} />
@@ -202,7 +202,7 @@ export default function MatchingTypePage() {
                         </ul>
                     ) : (
                         <p className={`mt-3 text-sm ${styles.secondaryText}`}>
-                            Create a flashcard deck in <Link to="/study-tools?tab=flashcards" className={styles.blueText}>Study Tools</Link> to get started.
+                            Create a flashcard deck in <Link to="/flashcards" className={styles.blueText}>Flashcards</Link> to get started.
                         </p>
                     )}
                 </section>

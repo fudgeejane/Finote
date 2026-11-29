@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router-dom";
 
 // Layouts
 import PublicLayout from "./layout/PublicLayout";
@@ -11,7 +11,8 @@ import ContactPage from "./pages/public/ContactPage";
 import PrivateLayout from "./layout/PrivateLayout";
 import HomePage from "./pages/app/HomePage";
 import NotesPage from "./pages/app/NotesPage";
-import StudyToolsPage from "./pages/app/StudyToolsPage";
+import FlashcardsPage from "./pages/app/FlashcardsPage";
+import MockExamsPage from "./pages/app/MockExamsPage";
 import FlashCardPage from "./pages/app/FlashCardPage";
 import MockExamPage from "./pages/app/MockExamPage";
 import RecallRushPage from "./pages/app/RecallRushPage";
@@ -24,6 +25,12 @@ import CompleteProfilePage from "./pages/app/CompleteProfilePage";
 import StatusPage from "./components/pages/StatusPage";
 import PomodoroPage from "./pages/app/PomodoroPage";
 import AIChatPage from "./pages/app/AIChatPage";
+
+function LegacyStudyToolsRedirect() {
+  const { search, state } = useLocation();
+  const tab = state?.tab || new URLSearchParams(search).get("tab");
+  return <Navigate to={tab === "mock-exams" ? "/mock-exams" : "/flashcards"} replace />;
+}
 
 const router = createBrowserRouter([
   {
@@ -51,14 +58,16 @@ const router = createBrowserRouter([
           { path: "dashboard", element: <Navigate to="/home" replace /> },
           { path: "app/dashboard", element: <Navigate to="/home" replace /> },
           { path: "notes", element: <NotesPage /> },
-          { path: "study-tools", element: <StudyToolsPage /> },
+          { path: "study-tools", element: <LegacyStudyToolsRedirect /> },
           { path: "recall-rush", element: <RecallRushPage /> },
           { path: "recall-rush/:materialId", element: <RecallRushPage /> },
           { path: "matching-type", element: <MatchingTypePage /> },
           { path: "matching-type/:materialId", element: <MatchingTypePage /> },
           { path: "pomodoro", element: <PomodoroPage /> },
           { path: "ai-chat", element: <AIChatPage /> },
+          { path: "flashcards", element: <FlashcardsPage /> },
           { path: "flashcards/:materialId", element: <FlashCardPage /> },
+          { path: "mock-exams", element: <MockExamsPage /> },
           { path: "mock-exams/:materialId", element: <MockExamPage /> },
           { path: "progress", element: <ProgressPage /> },
           { path: "learning-progress", element: <Navigate to="/progress" replace /> },

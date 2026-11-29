@@ -51,7 +51,7 @@ export default function MockExamPage() {
                                 <p className={`mt-2 text-xs ${styles.tertiaryText}`}>{material.difficulty || "Medium"} difficulty · {material.questions.length} questions</p>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                <Link to="/study-tools?tab=mock-exams" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>Generate a new exam</Link>
+                                <Link to="/mock-exams" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>Generate a new exam</Link>
                                 <button type="button" onClick={editDetails} className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>Edit exam details</button>
                             </div>
                         </div>

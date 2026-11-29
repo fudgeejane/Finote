@@ -10,12 +10,17 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  BrainCircuit,
   Calendar,
   ChevronDown,
+  ClipboardCheck,
   Home,
   MessageCircle,
   LogOut,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Puzzle,
   Search,
   Settings,
   Sun,
@@ -23,21 +28,71 @@ import {
   X,
 } from "lucide-react";
 import Styling from "../components/theme/Styling";
-import BreadCrumbs from "../components/ui/BreadCrumbs";
 import { useAuth } from "../auth/AuthContext";
 import { useDarkMode } from "../components/theme/DarkModeContext";
 import Logo from "../../../public/Finote.png";
 
 const navigation = [
-  { label: "Home", to: "/home", icon: Home },
-  { label: "My Schedule", to: "/schedule", icon: Calendar },
-  { label: "Study Tools", to: "/study-tools", icon: BookOpen },
-  { label: "Pomodoro", to: "/pomodoro", icon: Timer },
-  { label: "AI Study Chat", to: "/ai-chat", icon: MessageCircle },
-  { label: "Learning Progress", to: "/progress", icon: BarChart3 },
-  { label: "Settings", to: "/settings", icon: Settings },
-
+  {
+    label: "Workspace",
+    items: [
+      { label: "Home", to: "/home", icon: Home },
+      { label: "Schedule", to: "/schedule", icon: Calendar },
+      { label: "Progress", to: "/progress", icon: BarChart3 },
+      { label: "Finnie", to: "/ai-chat", icon: MessageCircle },
+    ],
+  },
+  {
+    label: "Study Tools",
+    items: [
+      { label: "Flashcards", to: "/flashcards", icon: BookOpen },
+      { label: "Mock Exams", to: "/mock-exams", icon: ClipboardCheck },
+      { label: "Recall Rush", to: "/recall-rush", icon: BrainCircuit },
+      { label: "Matching Type", to: "/matching-type", icon: Puzzle },
+      { label: "Pomodoro", to: "/pomodoro", icon: Timer },
+    ],
+  },
 ];
+
+function SidebarSections({ styles, mobileDrawerOpen, onNavigate }) {
+  return (
+    <nav aria-label="Main navigation" className="modal-scroll min-h-0 flex-1 space-y-3 overflow-y-auto lg:space-y-6">
+      {navigation.map((section) => (
+        <section
+          key={section.label}
+          aria-labelledby={`sidebar-${section.label.toLowerCase().replace(" ", "-")}`}
+        >
+          <h2
+            id={`sidebar-${section.label.toLowerCase().replace(" ", "-")}`}
+            className={`${mobileDrawerOpen ? "" : "sr-only md:not-sr-only"} mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] ${styles.sidebarMutedText}`}
+          >
+            {section.label}
+          </h2>
+          <div className="space-y-1">
+            {section.items.map(({ label, to, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                title={label}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `flex min-h-11 items-center justify-start gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+                    isActive
+                      ? `${styles.sidebarActiveBg} ${styles.sidebarAccentText}`
+                      : `${styles.sidebarText} ${styles.secondaryBgHover} ${styles.sidebarTextHover}`
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={`${mobileDrawerOpen ? "" : "sr-only md:not-sr-only"} md:truncate`}>{label}</span>
+              </NavLink>
+            ))}
+          </div>
+        </section>
+      ))}
+    </nav>
+  );
+}
 
 
 const searchGroups = [
@@ -78,6 +133,10 @@ export default function PrivateLayout() {
   const { darkMode, toggleDarkMode } = useDarkMode();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.localStorage.getItem("finote-sidebar-collapsed") === "true"
+  );
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -91,6 +150,12 @@ export default function PrivateLayout() {
   const [searchAttempt, setSearchAttempt] = useState(0);
   const searchInputRef = useRef(null);
   const searchTriggerRef = useRef(null);
+  const mobileSidebarTriggerRef = useRef(null);
+  const desktopSidebarTriggerRef = useRef(null);
+  const sidebarCloseRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const mainRef = useRef(null);
+  const previousPathRef = useRef(location.pathname);
   const profileMenuRef = useRef(null);
   const notificationsRef = useRef(null);
 
@@ -98,6 +163,10 @@ export default function PrivateLayout() {
     const timer = window.setInterval(() => setNotificationClock(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("finote-sidebar-collapsed", String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
 
   const loadNotifications = useCallback(async () => {
     setNotificationsLoading(true);
@@ -130,13 +199,58 @@ export default function PrivateLayout() {
   };
 
   useEffect(() => {
+    const pathChanged = previousPathRef.current !== location.pathname;
+    previousPathRef.current = location.pathname;
+    if (!pathChanged) return undefined;
     const timeout = window.setTimeout(() => {
       setNotificationsOpen(false);
       setProfileMenuOpen(false);
       setSearchOpen(false);
+      if (mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+        mainRef.current?.focus();
+      }
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [location.pathname]);
+  }, [location.pathname, mobileSidebarOpen]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sidebarCloseRef.current?.focus();
+    const closeOnKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMobileSidebarOpen(false);
+        mobileSidebarTriggerRef.current?.focus();
+      } else if (event.key === "Tab") {
+        const focusableElements = sidebarRef.current?.querySelectorAll(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusableElements?.length) return;
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+        if (event.shiftKey && document.activeElement === firstElement) {
+          event.preventDefault();
+          lastElement.focus();
+        } else if (!event.shiftKey && document.activeElement === lastElement) {
+          event.preventDefault();
+          firstElement.focus();
+        }
+      }
+    };
+    const closeOnDesktop = (event) => {
+      if (event.matches) setMobileSidebarOpen(false);
+    };
+    const desktopBreakpoint = window.matchMedia("(min-width: 768px)");
+    desktopBreakpoint.addEventListener("change", closeOnDesktop);
+    document.addEventListener("keydown", closeOnKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      desktopBreakpoint.removeEventListener("change", closeOnDesktop);
+      document.removeEventListener("keydown", closeOnKeyDown);
+    };
+  }, [mobileSidebarOpen]);
 
   useEffect(() => {
     const closeMenusOnOutsideClick = (event) => {
@@ -182,12 +296,6 @@ export default function PrivateLayout() {
     return () => window.removeEventListener("keydown", openSearchShortcut);
   }, []);
 
-  const headerLinkClass = ({ isActive }) =>
-    `flex px-4 py-2.5 items-center gap-2  px-3 text-xs font-medium whitespace-nowrap transition-colors duration-200 ${
-      isActive
-        ? `${styles.blueBg2} ${styles.blueText}`
-        : `${styles.sidebarText} ${styles.secondaryBgHover} ${styles.sidebarTextHover}`
-    }`;
   const flatSearchResults = searchGroups.flatMap((group) => (searchResults[group.key] || []).map((item) => ({ ...item, group })));
 
   useEffect(() => {
@@ -229,41 +337,96 @@ export default function PrivateLayout() {
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
     "Account";
-  const isSettingsPage = location.pathname.startsWith("/settings");
+  const sidebarClassName = mobileSidebarOpen
+    ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] p-4 shadow-2xl md:sticky md:inset-auto md:top-0 md:z-30 md:w-56 md:shadow-none lg:w-64"
+    : sidebarCollapsed
+      ? "sticky top-0 hidden h-dvh md:invisible md:flex md:w-0 md:border-0 md:p-0 md:z-30"
+      : "sticky top-0 hidden h-dvh md:flex md:w-56 md:p-4 md:z-30 lg:w-64";
 
   return (
-     <div className={`flex min-h-dvh flex-col ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
-      <header className={`sticky top-0 z-40 border-b ${styles.headerBg} ${styles.border} ${styles.themeTransition}`}>
-        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 ">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-            <Link to="/home" className="flex shrink-0 items-center gap-2">
-              <img src={Logo} alt="" className="h-8 w-8 object-contain" />
-                        <span className="hidden sm:inline text-lg md:text-2xl font-sans font-medium text-blue-500 font-serif italic">
-                Finote
-              </span>
-            </Link>
-          </div>
+     <div className={`flex min-h-dvh overflow-x-hidden ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
+      {mobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] md:hidden"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setMobileSidebarOpen(false);
+              mobileSidebarTriggerRef.current?.focus();
+            }
+          }}
+        />
+      )}
+      <aside
+        ref={sidebarRef}
+        id="app-sidebar"
+        role={mobileSidebarOpen ? "dialog" : undefined}
+        aria-label="Main navigation"
+        aria-modal={mobileSidebarOpen || undefined}
+        className={`flex min-w-0 shrink-0 flex-col overflow-visible border-r ${styles.headerBg} ${styles.border} transition-[width,padding,transform] duration-300 ease-in-out motion-reduce:transition-none ${sidebarClassName}`}
+      >
+        <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
+          <Link to="/home" aria-label="Finote home" className="flex h-10 min-w-0 items-center justify-start gap-2">
+            <img src={Logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
+            <span className={`${mobileSidebarOpen ? "" : "hidden md:inline"} truncate text-lg font-medium italic text-blue-500`}>Finote</span>
+          </Link>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              ref={searchTriggerRef}
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                setSearchOpen(true);
-              }}
-              aria-label="Search workspace"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border sm:w-52 sm:justify-start sm:px-3 md:w-60 ${styles.border} ${styles.secondaryBg} ${styles.sidebarMutedText} ${styles.sidebarTextHover} ${styles.themeTransition}`}
-            >
-              <Search className="h-4 w-4 shrink-0" />
-              <span className="hidden min-w-0 flex-1 truncate text-left text-xs sm:inline">
-                Search workspace
-              </span>
-              <kbd className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[9px] lg:inline-flex ${styles.border} ${styles.sidebarMutedText}`}>
-                Ctrl K
-              </kbd>
-            </button>
+          <button
+            ref={sidebarCloseRef}
+            type="button"
+            onClick={() => {
+              if (mobileSidebarOpen) {
+                setMobileSidebarOpen(false);
+                mobileSidebarTriggerRef.current?.focus();
+              } else {
+                setSidebarCollapsed(true);
+                window.setTimeout(() => desktopSidebarTriggerRef.current?.focus(), 0);
+              }
+            }}
+            aria-label={mobileSidebarOpen ? "Close sidebar" : "Collapse sidebar"}
+            title={mobileSidebarOpen ? "Close sidebar" : "Collapse sidebar"}
+            aria-controls="app-sidebar"
+            aria-expanded="true"
+            className={`flex h-9 w-9 shrink-0 items-center  justify-center rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${mobileSidebarOpen ? "md:hidden" : "hidden md:flex"}`}
+          >
+            {mobileSidebarOpen
+              ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </div>
 
+        <button
+          ref={searchTriggerRef}
+          type="button"
+          onClick={() => {
+            setSearchQuery("");
+            setSearchOpen(true);
+          }}
+          aria-label="Search workspace"
+          title="Search workspace"
+          className={`mb-4 flex min-h-11 w-full shrink-0 items-center justify-start gap-2 rounded-lg border px-3 text-sm ${styles.border} ${styles.secondaryBg} ${styles.sidebarMutedText} ${styles.sidebarTextHover} ${styles.themeTransition}`}
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span className={`${mobileSidebarOpen ? "" : "sr-only md:not-sr-only"} min-w-0 flex-1 truncate text-left text-xs`}>
+            Search workspace
+          </span>
+          <kbd className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[9px] xl:inline-flex ${styles.border} ${styles.sidebarMutedText}`}>
+            Ctrl K
+          </kbd>
+        </button>
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          <SidebarSections
+            styles={styles}
+            mobileDrawerOpen={mobileSidebarOpen}
+            onNavigate={() => {
+              if (mobileSidebarOpen) {
+                setMobileSidebarOpen(false);
+                window.setTimeout(() => mainRef.current?.focus(), 0);
+              }
+            }}
+          />
+          <div className={`mt-auto space-y-2 border-t pt-3 ${styles.border}`}>
             <div ref={notificationsRef} className="relative">
               <button
                 type="button"
@@ -275,9 +438,10 @@ export default function PrivateLayout() {
                 title={unreadCount ? `${unreadCount} unread notifications` : "Notifications"}
                 aria-expanded={notificationsOpen}
                 aria-controls="notifications-panel"
-                className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover}`}
+                className={`relative flex min-h-11 w-full items-center justify-start gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${styles.sidebarText} ${styles.secondaryBgHover}`}
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={`${mobileSidebarOpen ? "" : "sr-only md:not-sr-only"}`}>Notifications</span>
                 {unreadCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </button>
               {notificationsOpen && (
@@ -285,13 +449,13 @@ export default function PrivateLayout() {
                   id="notifications-panel"
                   role="dialog"
                   aria-label="Notifications"
-                  className={`absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
+                  className={`absolute bottom-full left-0 z-50 mb-2 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl md:bottom-0 md:left-full md:mb-0 md:ml-2 md:w-80 ${styles.border} ${styles.secondaryBg}`}
                 >
                   <div className={`flex items-center justify-between border-b px-4 py-3 ${styles.border}`}>
                     <p className="font-semibold">Notifications</p>
                     {unreadCount > 0 && <button type="button" className={`text-xs ${styles.blueText}`} onClick={async () => { try { const result = await apiRequest("/notifications/all/read", { method: "PATCH", body: "{}" }); setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); setUnreadCount(result.unreadCount); } catch { loadNotifications(); } }}>Mark all read</button>}
                   </div>
-                  <div className="max-h-96 overflow-y-auto" aria-live="polite">
+                  <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
                     {notificationsLoading && notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>Loading notifications…</p> : notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>You’re all caught up.</p> : notifications.map((item) => <button key={item._id} type="button" onClick={() => markNotificationRead(item)} className={`block w-full border-b px-4 py-3 text-left last:border-0 ${styles.border} ${styles.secondaryBgHover} ${!item.readAt ? "bg-blue-500/5" : ""}`}>
                       <span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-blue-500"}`} aria-hidden="true" /><span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className={`mt-0.5 block text-xs ${styles.sidebarMutedText}`}>{item.message}</span><time className={`mt-1 block text-[10px] ${styles.sidebarMutedText}`} dateTime={item.createdAt || item.occurredAt}>{formatNotificationTime(item.createdAt || item.occurredAt, notificationClock)}</time></span></span>
                     </button>)}
@@ -310,7 +474,8 @@ export default function PrivateLayout() {
                 aria-label={`Profile menu for ${displayName}`}
                 aria-expanded={profileMenuOpen}
                 aria-controls="profile-menu"
-                className={`flex min-h-9 items-center gap-2 cursor-pointer`}
+                title="Profile"
+                className={`flex min-h-11 w-full items-center justify-start gap-2 rounded-lg px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${styles.secondaryBgHover}`}
               >
                 <span className="relative block h-8 w-8 shrink-0">
                   {user?.profilePictureUrl ? (
@@ -329,12 +494,16 @@ export default function PrivateLayout() {
                     <ChevronDown className={`h-2.5 w-2.5 transition-transform ${styles.sidebarMutedText} ${profileMenuOpen ? "rotate-180" : ""}`} />
                   </span>
                 </span>
+                <span className={`${mobileSidebarOpen ? "" : "hidden md:block"} min-w-0 flex-1 text-left`}>
+                  <span className="block truncate text-xs font-semibold">{displayName}</span>
+                  <span className={`block truncate text-[10px] ${styles.sidebarMutedText}`}>{user?.email}</span>
+                </span>
               </button>
 
               {profileMenuOpen && (
                 <div
                   id="profile-menu"
-                  className={`absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-5rem)] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border shadow-xl ${styles.border} ${styles.secondaryBg} ${styles.sidebarText} ${styles.themeTransition}`}
+                  className={`absolute bottom-full left-0 z-50 mb-2 max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border shadow-xl md:bottom-0 md:left-full md:mb-0 md:ml-2 md:w-64 ${styles.border} ${styles.secondaryBg} ${styles.sidebarText} ${styles.themeTransition}`}
                 >
                   <div className="flex min-w-0 items-center gap-3 px-4 pt-4">
                     
@@ -346,20 +515,21 @@ export default function PrivateLayout() {
 
                   <div className={`mt-3 border-t ${styles.border}`} />
                  
-                  <nav className="" aria-label="Profile navigation">
-                    {navigation.map(({ label, to, icon: Icon }) => (
-                      <NavLink
-                        key={to}
-                        to={to}
-                        onClick={() => setProfileMenuOpen(false)}
-                        className={({ isActive }) =>
-                          `${headerLinkClass({ isActive })} w-full`
-                        }
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {label}
-                      </NavLink>
-                    ))}
+                  <nav aria-label="Profile options">
+                    <NavLink
+                      to="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex w-full items-center gap-2 px-4 py-2.5 text-xs font-medium transition-colors ${
+                          isActive
+                            ? `${styles.blueBg2} ${styles.blueText}`
+                            : `${styles.sidebarText} ${styles.secondaryBgHover}`
+                        }`
+                      }
+                    >
+                      <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Settings
+                    </NavLink>
                   </nav>
 
                   <div className={`flex min-h-11 items-center justify-between gap-3 border-t px-4 py-1.5 ${styles.border}`}>
@@ -415,8 +585,7 @@ export default function PrivateLayout() {
             </div>
           </div>
         </div>
-
-      </header>
+      </aside>
 
       {searchOpen && (
         <div
@@ -488,9 +657,47 @@ export default function PrivateLayout() {
           </section>
         </div>
       )}
-      <main className={`mx-auto w-full min-w-0 max-w-7xl flex-1 ${isSettingsPage ? "px-4 pb-6 pt-0 sm:p-6" : "p-6"} ${styles.themeTransition}`}>
-        {!isSettingsPage && <BreadCrumbs />}
-        <Outlet />
+      <main
+        ref={mainRef}
+        tabIndex={-1}
+        className={`min-h-dvh min-w-0 flex-1 ${styles.themeTransition}`}>
+        <div className={`sticky top-0 z-30 flex h-10 items-center px-4 ${sidebarCollapsed ? "md:flex" : "md:hidden"}`}>
+          <button
+            ref={mobileSidebarTriggerRef}
+            type="button"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setNotificationsOpen(false);
+              setMobileSidebarOpen(true);
+            }}
+            aria-label="Open sidebar"
+            aria-expanded={mobileSidebarOpen}
+            aria-controls={mobileSidebarOpen ? "app-sidebar" : undefined}
+            className={`flex h-9 w-9 translate-y-2 items-center justify-center rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:hidden`}
+          >
+            <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+          </button>
+          {sidebarCollapsed && (
+            <button
+              ref={desktopSidebarTriggerRef}
+              type="button"
+              onClick={() => {
+                setSidebarCollapsed(false);
+                window.setTimeout(() => sidebarCloseRef.current?.focus(), 0);
+              }}
+              aria-label="Open sidebar"
+              title="Open sidebar"
+              aria-controls="app-sidebar"
+              aria-expanded="false"
+              className={`hidden h-9 w-9 translate-y-2 items-center justify-center rounded-lg border transition-colors md:flex ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
+            >
+              <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="mx-auto w-full max-w-7xl p-4">
+          <Outlet />
+        </div>
       </main>
     </div>
   );
