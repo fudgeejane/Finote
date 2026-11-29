@@ -9,7 +9,8 @@ const User = require("../models/User");
 const Notebook = require("../models/Notebook");
 const Note = require("../models/Note");
 const StudyMaterial = require("../models/StudyMaterial");
-const GeminiStudyTools = require("../services/GeminiStudyTools");
+const StudyProgress = require("../models/StudyProgress");
+const AIStudyTools = require("../services/AIStudyTools");
 const StudyMaterialRoutes = require("../routes/StudyMaterialRoutes");
 
 process.env.JWT_ACCESS_SECRET = "test-only-study-material-jwt-secret";
@@ -23,7 +24,8 @@ let firstToken;
 let secondToken;
 let notebook;
 let firstNote;
-const originalGenerate = GeminiStudyTools.generateStudyMaterial;
+const originalGenerate = AIStudyTools.generateStudyMaterial;
+const originalEvaluateRecallAnswer = AIStudyTools.evaluateRecallAnswer;
 
 async function createUser(email) {
   return User.create({
@@ -84,8 +86,10 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  GeminiStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
   await StudyMaterial.deleteMany({});
+  await StudyProgress.deleteMany({});
   await Note.deleteMany({});
   await Notebook.deleteMany({});
   await User.deleteMany({});
@@ -103,7 +107,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  GeminiStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
 });
 
 after(async () => {
@@ -118,7 +123,7 @@ after(async () => {
 
 test("generates and persists owner-scoped mock exams with validated questions", async () => {
   let generationInput;
-  GeminiStudyTools.generateStudyMaterial = async (input) => {
+  AIStudyTools.generateStudyMaterial = async (input) => {
     generationInput = input;
     return { questions: examQuestions() };
   };
@@ -159,7 +164,7 @@ test("generates and persists owner-scoped mock exams with validated questions", 
 });
 
 test("generates flashcards and allows only the creator to rename or delete", async () => {
-  GeminiStudyTools.generateStudyMaterial = async () => ({
+  AIStudyTools.generateStudyMaterial = async () => ({
     cards: [{ question: "What are cells?", answer: "The basic units of life." }],
   });
   const created = await request("/api/study-materials/generate", firstToken, {
@@ -202,7 +207,7 @@ test("generates flashcards and allows only the creator to rename or delete", asy
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
 
-test("rejects notes from another notebook and does not call Gemini", async () => {
+test("rejects notes from another notebook and does not call AI", async () => {
   const otherNotebook = await Notebook.create({
     user: firstUser._id,
     name: "Chemistry",
@@ -214,7 +219,7 @@ test("rejects notes from another notebook and does not call Gemini", async () =>
     content: "Atoms contain protons and neutrons.",
   });
   let called = false;
-  GeminiStudyTools.generateStudyMaterial = async () => {
+  AIStudyTools.generateStudyMaterial = async () => {
     called = true;
     return { cards: [{ question: "Q", answer: "A" }] };
   };
@@ -232,8 +237,8 @@ test("rejects notes from another notebook and does not call Gemini", async () =>
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
 
-test("does not save generated material when Gemini output fails validation", async () => {
-  GeminiStudyTools.generateStudyMaterial = async () => ({
+test("does not save generated material when AI output fails validation", async () => {
+  AIStudyTools.generateStudyMaterial = async () => ({
     questions: examQuestions(1),
   });
   const response = await request("/api/study-materials/generate", firstToken, {
@@ -250,10 +255,142 @@ test("does not save generated material when Gemini output fails validation", asy
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
 
-test("returns a retry-friendly message when Gemini is overloaded", async () => {
-  GeminiStudyTools.generateStudyMaterial = async () => {
+test("rejects Matching Type as a mock exam question type", async () => {
+  let generationCalled = false;
+  AIStudyTools.generateStudyMaterial = async () => {
+    generationCalled = true;
+    return { questions: examQuestions(1) };
+  };
+  const response = await request("/api/study-materials/generate", firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      type: "mock-exams",
+      title: "Matching exam",
+      notebookId: String(notebook._id),
+      noteIds: [String(firstNote._id)],
+      totalQuestions: 1,
+      questionTypes: ["Matching Type"],
+    }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(generationCalled, false);
+  assert.equal(await StudyMaterial.countDocuments({}), 0);
+});
+
+test("stores Recall Rush attempts with server-graded answers and owner-scoped history", async () => {
+  const deck = await StudyMaterial.create({
+    user: firstUser._id,
+    type: "flashcards",
+    title: "Cell cards",
+    sourceNotebook: notebook._id,
+    sourceNotes: [{ note: firstNote._id, title: firstNote.title }],
+    cards: [
+      { question: "What are cells?", answer: "The basic units of life." },
+      { question: "What is DNA?", answer: "Genetic material." },
+    ],
+  });
+  const attemptBody = {
+    sessionId: "recall-test-1",
+    questionIndices: [1, 0],
+    answers: [
+      { cardIndex: 1, answer: "DNA" },
+      { cardIndex: 0, answer: "cells analysis" },
+    ],
+    timeUsedSeconds: 34,
+    remainingLives: 10,
+    status: "completed",
+  };
+  for (const answer of attemptBody.answers) {
+    const graded = await request(`/api/study-materials/${deck.id}/recall-rush-answer`, firstToken, {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId: attemptBody.sessionId,
+        questionIndices: attemptBody.questionIndices,
+        ...answer,
+      }),
+    });
+    assert.equal(graded.status, 200);
+  }
+  const saved = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(attemptBody),
+  });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.attempt.score, 2);
+  assert.equal(saved.body.attempt.correctCount, 2);
+  assert.equal(saved.body.attempt.incorrectCount, 0);
+  assert.equal(saved.body.attempt.accuracy, 100);
+  assert.equal(saved.body.attempt.answers[1].correctAnswer, "cells");
+
+  const perDeck = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken);
+  const ownerHistory = await request("/api/study-materials/recall-rush/history", firstToken);
+  const otherHistory = await request("/api/study-materials/recall-rush/history", secondToken);
+  assert.equal(perDeck.body.attempts.length, 1);
+  assert.equal(ownerHistory.body.attempts[0].materialTitle, "Cell cards");
+  assert.equal(otherHistory.body.attempts.length, 0);
+
+  const tampered = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      ...attemptBody,
+      sessionId: "recall-test-tampered",
+      answers: [{ cardIndex: 0, answer: "The basic unit of life." }],
+      score: 100,
+    }),
+  });
+  assert.equal(tampered.status, 400);
+});
+
+test("uses conceptual AI grading and saves the server's grade with the attempt", async () => {
+  const deck = await StudyMaterial.create({
+    user: firstUser._id,
+    type: "flashcards",
+    title: "Network concepts",
+    sourceNotebook: notebook._id,
+    sourceNotes: [{ note: firstNote._id, title: firstNote.title }],
+    cards: [{
+      question: "What is Bus Topology?",
+      answer: "All devices connect to one main communication cable called the backbone.",
+    }],
+  });
+  let evaluationInput;
+  AIStudyTools.evaluateRecallAnswer = async (input) => {
+    evaluationInput = input;
+    return input.submittedAnswer === "A shared backbone network";
+  };
+  const graded = await request(`/api/study-materials/${deck.id}/recall-rush-answer`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId: "conceptual-recall-1",
+      questionIndices: [0],
+      cardIndex: 0,
+      answer: "A shared backbone network",
+    }),
+  });
+  assert.equal(graded.status, 200);
+  assert.equal(graded.body.answer.isCorrect, true);
+  assert.equal(evaluationInput.expectedAnswer, "Bus Topology");
+
+  const saved = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId: "conceptual-recall-1",
+      questionIndices: [0],
+      answers: [{ cardIndex: 0, answer: "A shared backbone network" }],
+      timeUsedSeconds: 8,
+      remainingLives: 10,
+      status: "completed",
+    }),
+  });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.attempt.score, 1);
+  assert.equal(saved.body.attempt.answers[0].isCorrect, true);
+});
+
+test("returns a retry-friendly message when GroqCloud is overloaded", async () => {
+  AIStudyTools.generateStudyMaterial = async () => {
     const error = new Error(
-      "Gemini API returned HTTP 503: This model is currently experiencing high demand."
+      "Groq API returned HTTP 503: This model is currently experiencing high demand."
     );
     error.statusCode = 503;
     error.code = "AI_CAPACITY";
@@ -271,6 +408,6 @@ test("returns a retry-friendly message when Gemini is overloaded", async () => {
   });
   assert.equal(response.status, 503);
   assert.match(response.body.error, /temporarily busy/);
-  assert.doesNotMatch(response.body.error, /Gemini API returned HTTP 503/);
+  assert.doesNotMatch(response.body.error, /Groq API returned HTTP 503/);
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });

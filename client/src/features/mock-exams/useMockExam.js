@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router-dom";
 import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
-import { isAutomaticallyGradable, normalizeAnswer } from "./mockExamHelpers";
+import { isAnswerComplete, isAutomaticallyGradable, normalizeAnswer } from "./mockExamHelpers";
 
 export function useMockExam() {
     const { materialId } = useParams();
@@ -32,14 +32,14 @@ export function useMockExam() {
     const submitted = progress.materialId === materialId && progress.submitted;
     const answeredCount = material
         ? material.questions.filter((question) =>
-              String(answers[question.id || question.prompt] || "").trim()
+              isAnswerComplete(question, answers[question.id || question.prompt])
           ).length
         : 0;
     const currentQuestion = material?.questions[activeQuestion];
     const currentQuestionKey = currentQuestion?.id || currentQuestion?.prompt;
-    const isCurrentQuestionAnswered = Boolean(
-        String(answers[currentQuestionKey] || "").trim()
-    );
+    const isCurrentQuestionAnswered = currentQuestion
+        ? isAnswerComplete(currentQuestion, answers[currentQuestionKey])
+        : false;
     const blocker = useBlocker(
         Boolean(material && !submitted && answeredCount > 0)
     );
@@ -250,6 +250,17 @@ export function useMockExam() {
         }
     };
 
+    const updateExamDetails = async (changes) => {
+        const { material: updated } = await apiRequest(
+            `/study-materials/${encodeURIComponent(materialId)}`,
+            { method: "PATCH", body: JSON.stringify(changes) }
+        );
+        setLoadState((current) => current?.materialId === materialId
+            ? { ...current, material: updated }
+            : current);
+        return updated;
+    };
 
-    return { actionError, activeQuestion, answeredCount, answers, apiRequest, attempts, blocker, confirmDialogRef, confirmLeave, confirmSubmit, displayCorrectCount, displayScore, error, goToQuestion, gradableQuestions, isCurrentQuestionAnswered, leaveDialogRef, leaveError, loading, makeFlashcards, material, materialId, pendingSubmission, requestSubmit, retake, savingLeave, setActionError, setAnswer, setAttempts, setConfirmSubmit, setPendingSubmission, setViewedAttemptKey, submissionIdRef, submitExam, submitted, viewedAnswers, viewedAttempt, viewedAttemptKey };
+
+    return { actionError, activeQuestion, answeredCount, answers, apiRequest, attempts, blocker, confirmDialogRef, confirmLeave, confirmSubmit, displayCorrectCount, displayScore, error, goToQuestion, gradableQuestions, isCurrentQuestionAnswered, leaveDialogRef, leaveError, loading, makeFlashcards, material, materialId, pendingSubmission, requestSubmit, retake, savingLeave, setActionError, setAnswer, setAttempts, setConfirmSubmit, setPendingSubmission, setViewedAttemptKey, submissionIdRef, submitExam, submitted, updateExamDetails, viewedAnswers, viewedAttempt, viewedAttemptKey };
 }

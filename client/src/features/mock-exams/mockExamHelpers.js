@@ -4,6 +4,23 @@ export const normalizeAnswer = (value) =>
         .replace(/\s+/g, " ")
         .toLocaleLowerCase();
 
+export const parseMatchingAnswer = (value) => {
+    try {
+        const result = JSON.parse(String(value || "{}"));
+        return result && typeof result === "object" && !Array.isArray(result) ? result : {};
+    } catch {
+        return {};
+    }
+};
+
+export const isAnswerComplete = (question, value) => {
+    if (question.type !== "Matching Type") return Boolean(String(value || "").trim());
+    const matches = parseMatchingAnswer(value);
+    return Array.isArray(question.matchingTerms) &&
+        question.matchingTerms.length > 0 &&
+        question.matchingTerms.every((_, index) => Boolean(matches[String(index + 1)]));
+};
+
 export const isAutomaticallyGradable = (question) =>
     Boolean(question.options) ||
     [

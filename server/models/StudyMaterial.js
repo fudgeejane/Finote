@@ -2,13 +2,16 @@ const mongoose = require("mongoose");
 
 const questionSchema = new mongoose.Schema(
   {
+    id: { type: String, required: true, maxlength: 100 },
     type: { type: String, required: true, maxlength: 60 },
     prompt: { type: String, required: true, maxlength: 5000 },
     options: { type: [String], default: undefined },
+    matchingTerms: { type: [String], default: undefined },
+    matchingOptions: { type: [String], default: undefined },
     answer: { type: String, required: true, maxlength: 5000 },
     explanation: { type: String, default: "", maxlength: 5000 },
   },
-  { _id: false }
+  { _id: false, id: false }
 );
 
 const flashcardSchema = new mongoose.Schema(
@@ -33,6 +36,10 @@ const studyMaterialSchema = new mongoose.Schema(
       required: true,
     },
     title: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, trim: true, default: "", maxlength: 1000 },
+    instructions: { type: String, trim: true, default: "", maxlength: 1000 },
+    difficulty: { type: String, enum: ["Easy", "Medium", "Hard"], default: "Medium" },
+    questionTypes: { type: [String], default: undefined },
     sourceNotebook: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Notebook",

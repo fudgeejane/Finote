@@ -1,9 +1,10 @@
 import { useStudyTools } from "../../features/study-tools/useStudyTools";
-import { BookOpen, ClipboardCheck, MoreHorizontal, BadgePlus } from "lucide-react";
+import { BookOpen, ClipboardCheck, MoreHorizontal, BadgePlus, Timer, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
 import FlashCardModal from "../../components/utils/study tools/FlashCardModal";
 import MockExamModal from "../../components/utils/study tools/MockExamModal";
+import FlashcardStudyNav from "../../components/utils/study tools/FlashcardStudyNav";
 
 export default function StudyToolsPage() {
     const styles = Styling();
@@ -17,6 +18,17 @@ export default function StudyToolsPage() {
                 <p className={`mt-2 text-sm ${styles.secondaryText}`}>
                     Generate flashcard decks and mock exams from your notes to help you study and retain information.
                 </p>
+                <Link to="/pomodoro" className={`mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
+                    <Timer className="h-4 w-4" aria-hidden="true" />
+                    Start a Pomodoro session
+                </Link>
+                <Link to="/ai-chat" className={`ml-2 mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    Ask your study notes
+                </Link>
+                <div className="mt-3">
+                    <FlashcardStudyNav activeMode={activeTab === "flashcards" ? "flashcards" : undefined} styles={styles} />
+                </div>
             </header>
 
         

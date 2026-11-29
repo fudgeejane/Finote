@@ -1,9 +1,13 @@
 const express = require("express");
 const RequireAuth = require("../middlewares/RequireAuth");
-const { chat } = require("../controllers/FinnieController");
+const { chat, listConversations, createConversation, getConversation, sendConversationMessage } = require("../controllers/FinnieController");
 
 const router = express.Router();
 router.use(RequireAuth);
 router.post("/chat", chat);
+router.get("/conversations", listConversations);
+router.post("/conversations", createConversation);
+router.get("/conversations/:conversationId", getConversation);
+router.post("/conversations/:conversationId/messages", sendConversationMessage);
 
 module.exports = router;

@@ -13,11 +13,13 @@ import {
   Calendar,
   ChevronDown,
   Home,
+  MessageCircle,
   LogOut,
   Moon,
   Search,
   Settings,
   Sun,
+  Timer,
   X,
 } from "lucide-react";
 import Styling from "../components/theme/Styling";
@@ -25,12 +27,13 @@ import BreadCrumbs from "../components/ui/BreadCrumbs";
 import { useAuth } from "../auth/AuthContext";
 import { useDarkMode } from "../components/theme/DarkModeContext";
 import Logo from "../../../public/Finote.png";
-import FinnieChat from "../components/utils/bot/FinnieChat";
 
 const navigation = [
   { label: "Home", to: "/home", icon: Home },
   { label: "My Schedule", to: "/schedule", icon: Calendar },
   { label: "Study Tools", to: "/study-tools", icon: BookOpen },
+  { label: "Pomodoro", to: "/pomodoro", icon: Timer },
+  { label: "AI Study Chat", to: "/ai-chat", icon: MessageCircle },
   { label: "Learning Progress", to: "/progress", icon: BarChart3 },
   { label: "Settings", to: "/settings", icon: Settings },
 
@@ -489,7 +492,6 @@ export default function PrivateLayout() {
         {!isSettingsPage && <BreadCrumbs />}
         <Outlet />
       </main>
-      {!location.pathname.startsWith("/mock-exams/") && <FinnieChat />}
     </div>
   );
 }

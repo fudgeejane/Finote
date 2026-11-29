@@ -23,6 +23,12 @@ const NoteSchema = new mongoose.Schema(
       maxlength: 750000,
       default: "",
     },
+    sourceFile: {
+      filename: { type: String, maxlength: 255 },
+      mimeType: { type: String, maxlength: 120 },
+      size: { type: Number, min: 1, max: 8 * 1024 * 1024 },
+      data: { type: Buffer, select: false },
+    },
     legacyId: {
       type: String,
       maxlength: 128,

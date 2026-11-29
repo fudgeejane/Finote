@@ -14,6 +14,22 @@ const breadcrumbByRoute = [
         items: [{ label: "Study tools" }],
     },
     {
+        matches: (path) => path === "/recall-rush" || path.startsWith("/recall-rush/"),
+        maxWidth: "max-w-5xl",
+        items: [
+            { label: "Study tools", to: "/study-tools?tab=flashcards" },
+            { label: "Recall Rush" },
+        ],
+    },
+    {
+        matches: (path) => path === "/matching-type" || path.startsWith("/matching-type/"),
+        maxWidth: "max-w-5xl",
+        items: [
+            { label: "Study tools", to: "/study-tools?tab=flashcards" },
+            { label: "Matching Type" },
+        ],
+    },
+    {
         matches: (path) => path.startsWith("/flashcards/"),
         maxWidth: "max-w-7xl",
         items: [
@@ -44,6 +60,16 @@ const breadcrumbByRoute = [
         maxWidth: "max-w-7xl",
         items: [{ label: "My Schedule" }],
     },
+    {
+        matches: (path) => path === "/pomodoro",
+        maxWidth: "max-w-7xl",
+        items: [{ label: "Pomodoro" }],
+    },
+    {
+        matches: (path) => path === "/ai-chat",
+        maxWidth: "max-w-7xl",
+        items: [{ label: "AI Study Chat" }],
+    },
 ];
 
 export default function BreadCrumbs() {
@@ -60,7 +86,7 @@ export default function BreadCrumbs() {
     ];
 
     return (
-        <nav aria-label="Breadcrumb" className={`mx-auto mb-4 w-full ${currentRoute.maxWidth} ${styles.primaryText}`}>
+        <nav aria-label="Breadcrumb" className={`mx-auto mb-4  ${currentRoute.maxWidth} ${styles.border}  ${styles.primaryText}`}>
             <ol className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm">
                 {items.map((item, index) => {
                     const isCurrent = index === items.length - 1;

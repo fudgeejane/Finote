@@ -3,6 +3,7 @@ const Notebook = require("../models/Notebook");
 const Note = require("../models/Note");
 const uniqueName = require("../utils/uniqueName");
 const { recordLearningActivity } = require("../utils/recordLearningActivity");
+const { extractDocument } = require("../services/DocumentTextExtractor");
 
 const MAX_TITLE_LENGTH = 120;
 const MAX_CONTENT_LENGTH = 750000;
@@ -54,6 +55,7 @@ function serializeNote(note, notebookName) {
     notebookTitle: notebookName || "",
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
+    sourceFile: note.sourceFile?.filename ? { filename: note.sourceFile.filename, mimeType: note.sourceFile.mimeType, size: note.sourceFile.size } : null,
   };
 }
 
@@ -178,6 +180,36 @@ async function createNote(req, res) {
     }
     return handleError(res, error, "create note");
   }
+}
+
+async function importDocument(req, res) {
+  try {
+    const notebook = await getOwnedNotebook(req.body?.notebookId, req.user._id);
+    if (!req.file) throw validationError("Choose a document to import.");
+    const { filename, mimeType, text } = await extractDocument(req.file);
+    const existingTitles = await Note.distinct("title", { user: req.user._id, notebook: notebook._id });
+    const baseTitle = filename.replace(/\.[^.]+$/, "").slice(0, MAX_TITLE_LENGTH) || "Imported document";
+    const note = await Note.create({
+      user: req.user._id,
+      notebook: notebook._id,
+      title: uniqueName(baseTitle, existingTitles, MAX_TITLE_LENGTH),
+      content: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "</p><p>")}</p>`,
+      sourceFile: { filename, mimeType, size: req.file.size, data: req.file.buffer },
+    });
+    return res.status(201).json({ note: serializeNote(note, notebook.name) });
+  } catch (error) {
+    if (error.statusCode === 404) return res.status(404).json({ error: error.message });
+    return handleError(res, error, "import document");
+  }
+}
+
+async function downloadSourceDocument(req, res) {
+  if (!mongoose.isValidObjectId(req.params.noteId)) return res.status(400).json({ error: "Note ID is invalid." });
+  const note = await Note.findOne({ _id: req.params.noteId, user: req.user._id }).select("title sourceFile.filename sourceFile.mimeType sourceFile.data");
+  if (!note?.sourceFile?.data) return res.status(404).json({ error: "Original document not found." });
+  const filename = String(note.sourceFile.filename || note.title || "document").replace(/[\\"\r\n]/g, "_");
+  res.set({ "Content-Type": note.sourceFile.mimeType || "application/octet-stream", "Content-Length": String(note.sourceFile.data.length), "Content-Disposition": `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
+  return res.send(note.sourceFile.data);
 }
 
 async function updateNote(req, res) {
@@ -334,6 +366,8 @@ async function migrateLegacyNotes(req, res) {
 module.exports = {
   createNote,
   deleteNote,
+  downloadSourceDocument,
+  importDocument,
   listNotes,
   migrateLegacyNotes,
   updateNote,

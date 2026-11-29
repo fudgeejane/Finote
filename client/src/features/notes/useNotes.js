@@ -366,6 +366,7 @@ export function useNotes() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const notebookId = searchParams.get("notebookId");
+    const requestedNoteId = searchParams.get("noteId");
     const editorRef = useRef(null);
     const textColorMenuRef = useRef(null);
     const tableToolbarRef = useRef(null);
@@ -494,7 +495,7 @@ export function useNotes() {
                 setHasUnsavedChanges(false);
                 const orderedNotes = [...loadedNotes].sort(compareNotesByCreatedAt);
                 setNotes(orderedNotes);
-                setActiveId(orderedNotes[0]?.id ?? null);
+                setActiveId(loadedNotes.some((note) => note.id === requestedNoteId) ? requestedNoteId : orderedNotes[0]?.id ?? null);
             } catch (error) {
                 if (active) setSaveError(error.message);
             } finally {
@@ -516,7 +517,7 @@ export function useNotes() {
             if (minimumTimer) window.clearTimeout(minimumTimer);
             finishMinimumWait?.();
         };
-    }, [apiRequest, notebookId, replaceNotes, setSearchParams]);
+    }, [apiRequest, notebookId, requestedNoteId, replaceNotes, setSearchParams]);
 
     useEffect(() => {
         const warnBeforeUnload = (event) => {

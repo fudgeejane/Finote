@@ -11,8 +11,10 @@ Finote helps students organize and review study material through the following f
 
 - Rich-text note creation, editing, search, undo/redo, formatting, and deletion
 - Flashcard generation from selected notes
+- Timed Recall Rush challenges with lives and saved attempt history
 - Mock-exam generation from note sections
 - Multiple mock-exam question formats
+- Matching Type practice generated from saved flashcard decks
 - Weekly class schedules with recurring classes and overlap prevention
 - Workspace search across pages and study tools
 - Learning-progress dashboards with sample assessment data
@@ -52,7 +54,7 @@ The rich-text editor UI uses browser content editing in `NotesPage.jsx`; Editor.
 
 ### AI study tools
 
-On Gemini capacity errors, study-material generation retries the configured model up to three times with backoff, honors `Retry-After` (capped at 10 seconds), then tries `gemini-3.6-flash`, `gemini-3.1-flash-lite`, and `gemini-3.5-flash-lite`. If all models are unavailable, users receive a friendly retry message and their form selections remain intact.
+Finnie and AI study-material generation use GroqCloud's OpenAI-compatible Chat Completions API through the shared server-side `GroqClient`. The API key is never sent to the browser. Requests retry transient rate-limit and upstream errors once against the same configured model; there is no model or provider fallback. The default model is `openai/gpt-oss-20b`; the server restricts model configuration to the GPT-OSS Free Plan models `openai/gpt-oss-20b` and `openai/gpt-oss-120b`.
 
 ### Authentication
 
@@ -60,7 +62,7 @@ On Gemini capacity errors, study-material generation retries the configured mode
 
 The API stores password and one-time-code hashes, expires verification and reset codes, rotates refresh tokens, revokes sessions on password reset, and rate-limits sensitive auth requests. Access tokens expire after 15 days and cannot outlive their refresh session. Refresh sessions last 15 days by default, or 30 days when “Remember me” is selected. Concurrent API requests share a refresh in each tab, and browser tabs serialize refreshes with Web Locks; browsers without Web Locks cannot coordinate between tabs, while server replay detection remains enabled. A temporary startup API/network failure displays a retryable error instead of being treated as a confirmed sign-out.
 
-Set the following values in `server/.env`: `MONGODB_URI`, `CODE_PEPPER`, `JWT_ACCESS_SECRET`, `EMAIL_USER`, and `EMAIL_PASS`. AI mock exams and flashcards also require the server-only `GEMINI_API_KEY`; `GEMINI_MODEL` defaults to `gemini-3.8-flash` and automatically falls back to `gemini-3.5-flash-lite` on capacity errors. Override these with `GEMINI_MODEL` or `GEMINI_FALLBACK_MODEL` if needed. Profile picture uploads also require `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Optional cookie/session settings include `COOKIE_NAME`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `REFRESH_TOKEN_DAYS` (15 by default), and `REMEMBER_ME_DAYS` (30 by default). Set `CLIENT_URL` to the exact deployed frontend origin. For local Vite development, the `/api` proxy targets `http://localhost:5000`; override it with `VITE_API_PROXY` if needed. Set `VITE_API_URL` in the frontend when the deployed API is hosted on a different origin.
+Set the following values in `server/.env`: `MONGODB_URI`, `CODE_PEPPER`, `JWT_ACCESS_SECRET`, `EMAIL_USER`, `EMAIL_PASS`, `GROQ_API_KEY`, and `GROQ_BASE_URL` (normally `https://api.groq.com/openai/v1`). `GROQ_MODEL` defaults to `openai/gpt-oss-20b`. Profile picture uploads also require `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Optional cookie/session settings include `COOKIE_NAME`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `REFRESH_TOKEN_DAYS` (15 by default), and `REMEMBER_ME_DAYS` (30 by default). Set `CLIENT_URL` to the exact deployed frontend origin. For local Vite development, the `/api` proxy targets `http://localhost:5000`; override it with `VITE_API_PROXY` if needed. Set `VITE_API_URL` in the frontend when the deployed API is hosted on a different origin.
 
 When the frontend and API are cross-site, serve both over HTTPS and set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true`. Credentialed CORS must allow the exact frontend origin through `CLIENT_URL` (scheme, hostname, and port). Set `VITE_API_URL` to the API origin for the frontend build. Browsers may block third-party cookies even with these settings, so same-site frontend/API hosting is more reliable.
 

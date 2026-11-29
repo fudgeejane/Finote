@@ -3,6 +3,7 @@ const RequireAuth = require("../middlewares/RequireAuth");
 const {
   generate,
   formatNote,
+  generateStudyGuide,
   getById,
   list,
   remove,
@@ -10,6 +11,10 @@ const {
   readProgress,
   saveProgress,
   saveAttempt,
+  readRecallRushHistory,
+  readRecallRushAttempts,
+  gradeRecallRushAnswer,
+  saveRecallRushAttempt,
   completeFlashcardSession,
   createMissedFlashcards,
 } = require("../controllers/StudyMaterialController");
@@ -18,12 +23,17 @@ const router = express.Router();
 
 router.use(RequireAuth);
 router.get("/", list);
+router.get("/recall-rush/history", readRecallRushHistory);
 router.get("/:materialId", getById);
 router.post("/generate", generate);
 router.post("/format-note", formatNote);
+router.get("/study-guide/:noteId", generateStudyGuide);
 router.get("/:materialId/progress", readProgress);
 router.put("/:materialId/progress", saveProgress);
 router.post("/:materialId/attempts", saveAttempt);
+router.get("/:materialId/recall-rush-attempts", readRecallRushAttempts);
+router.post("/:materialId/recall-rush-answer", gradeRecallRushAnswer);
+router.post("/:materialId/recall-rush-attempts", saveRecallRushAttempt);
 router.post("/:materialId/sessions", completeFlashcardSession);
 router.post("/:materialId/missed-flashcards", createMissedFlashcards);
 router.patch("/:materialId", update);

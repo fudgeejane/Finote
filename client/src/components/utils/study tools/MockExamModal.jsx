@@ -6,6 +6,7 @@ import showStudyToast from "./studyToast.js";
 import useDialogFocus from "./useDialogFocus";
 
 const QUESTION_PRESETS = [5, 10, 20, 30];
+const QUESTION_TYPES = ["Multiple Choice", "True or False", "Identification", "Enumeration", "Problem Solving"];
 
 export default function MockExamModal({ notes, notebooks, onClose, onGenerate }) {
     const styles = Styling();
@@ -14,7 +15,9 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
     const [selectedNoteIds, setSelectedNoteIds] = useState([]);
     const [titleEdited, setTitleEdited] = useState(false);
     const [title, setTitle] = useState("");
-    const [totalQuestions, setTotalQuestions] = useState(10);
+    const [totalQuestions, setTotalQuestions] = useState(20);
+    const [difficulty, setDifficulty] = useState("Medium");
+    const [questionTypes, setQuestionTypes] = useState(QUESTION_TYPES);
     const [instructions, setInstructions] = useState("");
     const [loading, setLoading] = useState(false);
     const [generationError, setGenerationError] = useState("");
@@ -32,6 +35,8 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
             ? "Select a notebook."
             : !selectedNoteIds.length
                 ? "Select at least one note."
+                : !questionTypes.length
+                    ? "Choose at least one question type."
                 : !Number.isInteger(totalQuestions) || totalQuestions < 1 || totalQuestions > 100
                     ? "Enter a whole number of questions from 1 to 100."
                     : "";
@@ -63,6 +68,8 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
                 notebookId: selectedNotebookId,
                 noteIds: selectedNoteIds,
                 totalQuestions,
+                difficulty,
+                questionTypes,
                 instructions: instructions.trim(),
             });
             showStudyToast("Mock exam generated and saved.");
@@ -150,6 +157,26 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
                             headingId="mock-exam-source-notes-heading"
                         />
 
+                        <label className={`block text-sm font-medium ${styles.primaryText}`}>
+                            Difficulty
+                            <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)} className={inputClass}>
+                                {["Easy", "Medium", "Hard"].map((level) => <option key={level} value={level}>{level}</option>)}
+                            </select>
+                        </label>
+
+                        <fieldset className="space-y-2" aria-describedby="question-types-help">
+                            <legend className={`text-sm font-medium ${styles.primaryText}`}>Question types</legend>
+                            <p id="question-types-help" className={`text-xs ${styles.studyMutedText}`}>Select the formats to include in this exam.</p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {QUESTION_TYPES.map((type) => (
+                                    <label key={type} className={`flex items-center gap-2 rounded-lg border p-2.5 text-sm ${styles.border}`}>
+                                        <input type="checkbox" checked={questionTypes.includes(type)} onChange={(event) => setQuestionTypes((current) => event.target.checked ? [...current, type] : current.filter((item) => item !== type))} className={styles.studyAccent} />
+                                        {type}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+
                         <section aria-labelledby="question-count-heading">
                             <h3 id="question-count-heading" className={`text-sm font-medium ${styles.primaryText}`}>Number of questions</h3>
                             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Question count presets">
@@ -198,7 +225,7 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate })
                                 </div>
                             </div>
                             <p className={`mt-1 text-xs ${styles.studyMutedText}`}>
-                                Choose 1–100 questions. Finnie Bot will select suitable question formats.
+                                Choose 1–100 questions. The AI will spread them across the selected formats and your note topics.
                             </p>
                         </section>
 

@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const LearningActivity = require("../models/LearningActivity");
+const Note = require("../models/Note");
 const { validZone } = require("../utils/recordLearningActivity");
+const { recordLearningActivity } = require("../utils/recordLearningActivity");
 
 const dayKey = (date, zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 const shiftDay = (key, offset) => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10); };
@@ -9,11 +11,36 @@ async function record(_req, res) {
   return res.status(410).json({ error: "Activity is recorded automatically when a learning action is successfully saved." });
 }
 
+async function recordPomodoro(req, res) {
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const allowed = ["noteId", "sessionId", "durationMinutes", "timezone"];
+  if (Object.keys(body).some((key) => !allowed.includes(key)) ||
+      !mongoose.isValidObjectId(body.noteId) ||
+      typeof body.sessionId !== "string" || !/^[\w-]{1,100}$/.test(body.sessionId) ||
+      !Number.isInteger(body.durationMinutes) || body.durationMinutes < 1 || body.durationMinutes > 120 ||
+      !validZone(body.timezone)) {
+    return res.status(400).json({ error: "Completed Pomodoro session is invalid." });
+  }
+  const note = await Note.findOne({ _id: body.noteId, user: req.user._id }).select("_id title").lean();
+  if (!note) return res.status(404).json({ error: "Note not found." });
+  const event = await recordLearningActivity({
+    user: req.user._id,
+    eventId: `pomodoro:${note._id}:${body.sessionId}`,
+    type: "pomodoro-completed",
+    reference: note._id,
+    title: note.title,
+    session: body.sessionId,
+    durationMinutes: body.durationMinutes,
+    timezone: body.timezone,
+  });
+  return res.status(201).json({ session: { completedAt: event.occurredAt, durationMinutes: event.durationMinutes, title: event.title } });
+}
+
 async function summary(req, res) {
   const zone = validZone(req.query.timezone) ? req.query.timezone : "UTC";
   const user = new mongoose.Types.ObjectId(req.user._id);
-  const events = await LearningActivity.find({ user, type: { $in: ["note-created", "flashcards-completed", "mock-exam-submitted"] } })
-    .sort({ occurredAt: -1 }).limit(10000).select("type reference title score session cardsReviewed gotIt reviewAgain timezone occurredAt").lean();
+  const events = await LearningActivity.find({ user, type: { $in: ["note-created", "flashcards-completed", "mock-exam-submitted", "pomodoro-completed"] } })
+    .sort({ occurredAt: -1 }).limit(10000).select("type reference title score session cardsReviewed gotIt reviewAgain durationMinutes timezone occurredAt").lean();
   const activeDates = new Set(events.map((item) => dayKey(item.occurredAt, item.timezone || zone)));
   const today = dayKey(new Date(), zone);
   const now = new Date();
@@ -29,7 +56,7 @@ async function summary(req, res) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = shiftDay(start, i);
     const todaysEvents = events.filter((item) => dayKey(item.occurredAt, item.timezone || zone) === date);
-    const types = { "note-created": 0, "flashcards-completed": 0, "mock-exam-submitted": 0 };
+    const types = { "note-created": 0, "flashcards-completed": 0, "mock-exam-submitted": 0, "pomodoro-completed": 0 };
     todaysEvents.forEach((item) => { types[item.type] += 1; });
     const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(`${date}T12:00:00Z`));
     return { date, weekday, active: todaysEvents.length > 0, counts: types };
@@ -51,6 +78,7 @@ async function summary(req, res) {
   const recentActivity = [
     ...recentAttempts.map((item) => ({ type: "mock-exam-submitted", title: item.title, occurredAt: item.completedAt, detail: item.score == null ? "Ungraded exam submission" : `Scored ${item.score}%`, score: item.score, href: item.reviewable ? `/mock-exams/${encodeURIComponent(item.materialId)}` : null })),
     ...recentSessions.map((item) => ({ type: "flashcards-completed", title: item.title, occurredAt: item.completedAt, detail: `${item.cardsReviewed} cards · ${item.gotIt} got it · ${item.reviewAgain} review again`, href: titles.has(item.materialId) ? `/flashcards/${encodeURIComponent(item.materialId)}` : null })),
+    ...events.filter((item) => item.type === "pomodoro-completed").slice(0, 20).map((item) => ({ type: "pomodoro-completed", title: item.title || "Pomodoro session", occurredAt: item.occurredAt, detail: `${item.durationMinutes || 0} focused minutes`, href: null })),
     ...notes.map((item) => {
       const note = notesById.get(String(item.reference));
       return { type: "note-created", title: note?.title || item.title || "Deleted note", occurredAt: item.occurredAt, detail: "Note created", href: note ? `/notes?notebookId=${encodeURIComponent(String(note.notebook))}` : null };
@@ -58,4 +86,4 @@ async function summary(req, res) {
   ].sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt)).slice(0, 20);
   return res.json({ streak, streakExpiresAt: streak ? streakExpiresAt : null, days, timezone: zone, week: { start, end, label: "Monday through Sunday calendar week" }, exams: { total: exams.length, scored: scored.length, average, trend: scored.slice(-20).map(({ score, occurredAt }) => ({ score, date: occurredAt })), recent: recentAttempts }, flashcards: { sessions: sessions.length, cardsReviewed: sessions.reduce((sum, item) => sum + (item.cardsReviewed || 0), 0), gotIt: sessions.reduce((sum, item) => sum + (item.gotIt || 0), 0), reviewAgain: sessions.reduce((sum, item) => sum + (item.reviewAgain || 0), 0), recent: recentSessions }, recentActivity });
 }
-module.exports = { record, summary, dayKey };
+module.exports = { record, recordPomodoro, summary, dayKey };

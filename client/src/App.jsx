@@ -14,12 +14,16 @@ import NotesPage from "./pages/app/NotesPage";
 import StudyToolsPage from "./pages/app/StudyToolsPage";
 import FlashCardPage from "./pages/app/FlashCardPage";
 import MockExamPage from "./pages/app/MockExamPage";
+import RecallRushPage from "./pages/app/RecallRushPage";
+import MatchingTypePage from "./pages/app/MatchingTypePage";
 import ProgressPage from "./pages/app/ProgressPage";
 import SettingsPage from "./pages/app/SettingsPage";
 import SchedulePage from "./pages/app/SchedulePage";
 import { PublicOnly, RequireUser } from "./auth/RouteGuards";
 import CompleteProfilePage from "./pages/app/CompleteProfilePage";
 import StatusPage from "./components/pages/StatusPage";
+import PomodoroPage from "./pages/app/PomodoroPage";
+import AIChatPage from "./pages/app/AIChatPage";
 
 const router = createBrowserRouter([
   {
@@ -48,6 +52,12 @@ const router = createBrowserRouter([
           { path: "app/dashboard", element: <Navigate to="/home" replace /> },
           { path: "notes", element: <NotesPage /> },
           { path: "study-tools", element: <StudyToolsPage /> },
+          { path: "recall-rush", element: <RecallRushPage /> },
+          { path: "recall-rush/:materialId", element: <RecallRushPage /> },
+          { path: "matching-type", element: <MatchingTypePage /> },
+          { path: "matching-type/:materialId", element: <MatchingTypePage /> },
+          { path: "pomodoro", element: <PomodoroPage /> },
+          { path: "ai-chat", element: <AIChatPage /> },
           { path: "flashcards/:materialId", element: <FlashCardPage /> },
           { path: "mock-exams/:materialId", element: <MockExamPage /> },
           { path: "progress", element: <ProgressPage /> },

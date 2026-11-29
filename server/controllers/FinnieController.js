@@ -1,4 +1,89 @@
-const { answer } = require("../services/FinnieAssistant");
+const mongoose = require("mongoose");
+const Conversation = require("../models/Conversation");
+const { answer, retrieveNoteContext } = require("../services/FinnieAssistant");
+
+function readMessage(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function conversationMessage(message, sources = []) {
+  return { role: message.role, content: message.content, sources: message.sources || sources, createdAt: message.createdAt };
+}
+
+async function listConversations(req, res) {
+  const conversations = await Conversation.find({ user: req.user._id })
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .select("title updatedAt messages")
+    .lean();
+  return res.json({ conversations: conversations.map((item) => ({
+    id: String(item._id),
+    title: item.title,
+    updatedAt: item.updatedAt,
+    lastMessage: item.messages.at(-1)?.content || "",
+  })) });
+}
+
+async function createConversation(req, res) {
+  const message = readMessage(req.body?.message);
+  if (!message || message.length > 2000) return res.status(400).json({ error: "Enter a message between 1 and 2,000 characters." });
+  try {
+    const context = await retrieveNoteContext(req.user._id, message);
+    const response = await answer({ message, history: [], context });
+    const conversation = await Conversation.create({
+      user: req.user._id,
+      title: message.replace(/\s+/g, " ").slice(0, 120),
+      messages: [
+        { role: "user", content: message },
+        { role: "assistant", content: response, sources: context.map(({ noteId, title }) => ({ note: noteId, title })) },
+      ],
+    });
+    return res.status(201).json({ conversation: {
+      id: String(conversation._id),
+      title: conversation.title,
+      messages: conversation.messages.map((item) => conversationMessage(item)),
+      updatedAt: conversation.updatedAt,
+    } });
+  } catch (error) {
+    console.error("Finnie conversation creation failed:", error.message);
+    return res.status(error.statusCode || 502).json({ error: "Finnie could not create this conversation right now. Please try again." });
+  }
+}
+
+async function getConversation(req, res) {
+  if (!mongoose.isValidObjectId(req.params.conversationId)) return res.status(400).json({ error: "Conversation ID is invalid." });
+  const conversation = await Conversation.findOne({ _id: req.params.conversationId, user: req.user._id }).lean();
+  if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+  return res.json({ conversation: {
+    id: String(conversation._id),
+    title: conversation.title,
+    messages: (conversation.messages || []).map(conversationMessage),
+    updatedAt: conversation.updatedAt,
+  } });
+}
+
+async function sendConversationMessage(req, res) {
+  if (!mongoose.isValidObjectId(req.params.conversationId)) return res.status(400).json({ error: "Conversation ID is invalid." });
+  const message = readMessage(req.body?.message);
+  if (!message || message.length > 2000) return res.status(400).json({ error: "Enter a message between 1 and 2,000 characters." });
+  const conversation = await Conversation.findOne({ _id: req.params.conversationId, user: req.user._id });
+  if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+  if (conversation.messages.length >= 200) return res.status(409).json({ error: "This conversation reached its message limit. Start a new conversation." });
+  try {
+    const history = conversation.messages.slice(-12).map(({ role, content }) => ({ role, content }));
+    const context = await retrieveNoteContext(req.user._id, message);
+    const response = await answer({ message, history, context });
+    conversation.messages.push(
+      { role: "user", content: message },
+      { role: "assistant", content: response, sources: context.map(({ noteId, title }) => ({ note: noteId, title })) },
+    );
+    await conversation.save();
+    return res.status(201).json({ messages: conversation.messages.slice(-2).map(conversationMessage) });
+  } catch (error) {
+    console.error("Finnie conversation reply failed:", error.message);
+    return res.status(error.statusCode || 502).json({ error: "Finnie could not respond right now. Please try again." });
+  }
+}
 
 async function chat(req, res) {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
@@ -16,29 +101,32 @@ async function chat(req, res) {
   }
 
   try {
-    const response = await answer({ message, history });
+    const context = await retrieveNoteContext(req.user._id, message);
+    const response = await answer({ message, history, context });
     return res.json({ response });
   } catch (error) {
     console.error("Finnie request failed:", error.message);
     let userMessage = "Finnie could not respond right now. Please try again.";
     if (error.code === "AI_NOT_CONFIGURED") {
-      userMessage = "Finnie is unavailable because the server is missing GEMINI_API_KEY. Configure it in server/.env and restart the server.";
+      userMessage = "Finnie is unavailable because the server is missing GROQ_API_KEY. Configure it in server/.env and restart the server.";
+    } else if (error.code === "AI_MODEL_NOT_FREE") {
+      userMessage = "Finnie is restricted to the configured Groq Free Plan models. Set GROQ_MODEL to openai/gpt-oss-20b or openai/gpt-oss-120b.";
     } else if (error.code === "AI_AUTH") {
-      userMessage = "Finnie could not authenticate with Gemini. Check that GEMINI_API_KEY is valid and enabled for the Gemini API.";
+      userMessage = "Finnie could not authenticate with GroqCloud. Check that GROQ_API_KEY is valid.";
     } else if (error.statusCode === 503) {
       userMessage = "Finnie is temporarily busy. Please try again shortly.";
     } else if (error.code === "AI_MODEL") {
-      userMessage = "Finnie could not find an available Gemini model. Check GEMINI_MODEL and GEMINI_FALLBACK_MODEL in server/.env.";
+      userMessage = "Finnie could not find the configured GroqCloud model. Check GROQ_MODEL in server/.env.";
     } else if (error.code === "AI_CONNECTION") {
-      userMessage = "Finnie could not connect to Gemini. Check the server's network access and try again.";
+      userMessage = "Finnie could not connect to GroqCloud. Check the server's network access and try again.";
     } else if (error.code === "AI_TIMEOUT") {
-      userMessage = "Gemini took too long to respond. Please try again.";
+      userMessage = "GroqCloud took too long to respond. Please try again.";
     } else if (error.code === "AI_UPSTREAM") {
-      const detail = String(error.message || "Gemini rejected the request.")
-        .replaceAll(process.env.GEMINI_API_KEY || "\u0000", "[redacted]")
+      const detail = String(error.message || "GroqCloud rejected the request.")
+        .replaceAll(process.env.GROQ_API_KEY || "\u0000", "[redacted]")
         .replace(/[\r\n]+/g, " ")
         .slice(0, 300);
-      userMessage = `Gemini rejected the request: ${detail}`;
+      userMessage = `GroqCloud rejected the request: ${detail}`;
     }
     return res.status(error.statusCode || 502).json({
       error: userMessage,
@@ -46,4 +134,4 @@ async function chat(req, res) {
   }
 }
 
-module.exports = { chat };
+module.exports = { chat, listConversations, createConversation, getConversation, sendConversationMessage };

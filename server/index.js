@@ -41,7 +41,7 @@ app.get("/api/health", (req, res) => {
     status: "ok",
     database:
       mongoose.connection.readyState === 1 ? "connected" : "disconnected",
-    aiGeneration: process.env.GEMINI_API_KEY?.trim()
+    aiGeneration: process.env.GROQ_API_KEY?.trim()
       ? "configured"
       : "not configured",
   });

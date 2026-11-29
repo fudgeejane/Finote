@@ -1,6 +1,7 @@
 import { useFlashcards } from "../../features/flashcards/useFlashcards";
 import { Check, ChevronLeft, ChevronRight, RotateCcw, Shuffle } from "lucide-react";
 import Styling from "../../components/theme/Styling";
+import FlashcardStudyNav from "../../components/utils/study tools/FlashcardStudyNav";
 
 export default function FlashCardPage() {
     const styles = Styling();
@@ -25,6 +26,7 @@ export default function FlashCardPage() {
                         {notebookName.materialId === materialId && notebookName.name && <p className={`mt-1 text-sm ${styles.studyMutedText}`}>Notebook: {notebookName.name}</p>}
                         </div>
                     </header>
+                    <FlashcardStudyNav activeMode="flashcards" materialId={materialId} styles={styles} />
 
                     {material.cards.length > 0 ? (
                         <section className="flex flex-col items-center py-2 sm:py-5" aria-label="Flashcard study">
