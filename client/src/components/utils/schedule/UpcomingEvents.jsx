@@ -112,6 +112,24 @@ function eventDateRange(event) {
   return start === end ? start : `${start} – ${end}`;
 }
 
+function eventRelativeDate(event, now) {
+  const value = event.startDate || event.date;
+  const eventDay = new Date(`${value}T00:00:00`);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysUntil = Math.round((eventDay - today) / 86_400_000);
+
+  if (daysUntil === 0) return "Today";
+  if (daysUntil === 1) return "Tomorrow";
+  if (daysUntil > 1 && daysUntil < 7) return `in ${daysUntil} days`;
+  if (daysUntil < 0 && daysUntil > -7) {
+    const daysAgo = Math.abs(daysUntil);
+    return `${daysAgo} ${daysAgo === 1 ? "day" : "days"} ago`;
+  }
+  if (daysUntil >= 7 && daysUntil < 14) return "next week";
+  if (daysUntil <= -7 && daysUntil > -14) return "last week";
+  return eventDay.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 function eventTimeRange(event) {
   return event.allDay ? "All day" : `${timeLabel(event.startTime)} – ${timeLabel(event.endTime)}`;
 }
@@ -217,34 +235,33 @@ export function UpcomingEvents({ events, now = new Date(), styles: providedStyle
       {/* Event List */}
       <div className="p-3">
         {loading ? (
-          <div role="status" aria-label="Loading upcoming events" aria-busy="true" className="space-y-4 py-2">
+          <div role="status" aria-label="Loading upcoming events" aria-busy="true" className="py-2">
             <span className="sr-only">Loading upcoming events…</span>
-            <ul aria-hidden="true" className="space-y-4">
-              {[0, 1, 2].map((item) => (
-                <li key={item} className={`border-l-4 ${styles.blueBorder} pl-4`}>
-                  <div className="motion-safe:animate-pulse h-4 w-2/3 rounded bg-current/10" />
-                  <div className="motion-safe:animate-pulse mt-2 h-3 w-5/6 rounded bg-current/10" />
-                  <div className="motion-safe:animate-pulse mt-2 h-3 w-1/2 rounded bg-current/10" />
-                  <div className="motion-safe:animate-pulse mt-2 h-2.5 w-1/3 rounded bg-current/10" />
-                </li>
+            <div className="relative">
+              <span aria-hidden="true" className={`absolute bottom-1 left-[10px] top-1 border-l ${styles.border}`} />
+              <ul aria-hidden="true" className="space-y-0 pl-4">
+                {[0, 1, 2].map((item) => (
+                  <li key={item} className="relative pb-6 last:pb-0">
+                    <span className={`absolute -left-[11px] top-1 h-2.5 w-2.5 rounded-full border-2 ${styles.blueBorder} ${styles.blueBg2}`} />
+                    <div className="pl-1">
+                      <div className="motion-safe:animate-pulse h-3 w-16 rounded bg-current/10" />
+                      <div className="motion-safe:animate-pulse mt-2 h-4 w-5/6 rounded bg-current/10" />
+                      <div className="motion-safe:animate-pulse mt-2 h-3 w-1/2 rounded bg-current/10" />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : sortedEvents.length > 0 ? (
+          <div className="relative">
+            <span aria-hidden="true" className={`absolute bottom-1 left-[10px] top-1 border-l ${styles.border}`} />
+            <ul className="max-h-[65vh] space-y-0 overflow-y-auto pl-4">
+              {sortedEvents.map((event) => (
+                <EventListItem key={event.id} event={event} now={now} styles={styles} onEdit={onEdit} />
               ))}
             </ul>
           </div>
-        ) : sortedEvents.length > 0 ? (
-          <ul className="max-h-[65vh] space-y-4 overflow-y-auto ">
-            {sortedEvents.map((event) => (
-              <li
-                key={event.id}
-                
-              >
-                <EventListItem
-                  event={event}
-                  styles={styles}
-                  onEdit={onEdit}
-                />
-              </li>
-            ))}
-          </ul>
         ) : (
           <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
             <div
@@ -282,38 +299,32 @@ export function UpcomingEvents({ events, now = new Date(), styles: providedStyle
   );
 }
 
-function EventListItem({ event, styles, onEdit }) {
+function EventListItem({ event, now, styles, onEdit }) {
   return (
-    <li className={`border-l-4  ${styles.blueBorder} pl-4`}>
+    <li className="relative pb-6 last:pb-0">
+      <span className={`absolute -left-[11px] top-1 h-2.5 w-2.5 rounded-full border-2 ${styles.blueBorder} ${styles.blueBg2}`} aria-hidden="true" />
       <button
         type="button"
         onClick={() => onEdit(event)}
-        className="w-full min-w-0 cursor-pointer text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+        className="w-full min-w-0 cursor-pointer pl-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
       >
-        <span className="flex flex-wrap items-center gap-2 font-semibold">
-          <span className="truncate">{event.title}</span>
+        <span className={`block text-xs leading-4 ${styles.secondaryText}`}>
+          {eventRelativeDate(event, now)}
         </span>
-
-        <ul className="mt-1 list-disc space-y-1 pl-5">
-          {event.description && (
-            <li className={`text-sm ${styles.secondaryText}`}>
-              {event.description}
-            </li>
-          )}
-          {event.location && (
-            <li className={`text-sm ${styles.secondaryText}`}>
-              Location: {event.location}
-            </li>
-          )}
-          <li className={`text-xs ${styles.secondaryText}`}>
-            {eventDateRange(event)}
-            {" at "}
-            {eventTimeRange(event)}
-            {!event.allDay}
-          </li>
-        </ul>
-        
-        <span className={`mt-1 ml-5 block text-[11px] ${styles.secondaryText}`}>{reminderSummary(event.reminders)}</span>
+        <span className="mt-0.5 block text-sm font-semibold leading-5">
+          {event.title}
+        </span>
+        <span className={`mt-1 block text-xs leading-4 ${styles.secondaryText}`}>
+          {eventDateRange(event)} · {eventTimeRange(event)}
+        </span>
+        {(event.description || event.location) && (
+          <span className={`mt-1 block text-xs leading-4 ${styles.secondaryText}`}>
+            {[event.description, event.location].filter(Boolean).join(" · ")}
+          </span>
+        )}
+        <span className={`mt-1 block text-[11px] leading-4 ${styles.secondaryText}`}>
+          {reminderSummary(event.reminders || [])}
+        </span>
       </button>
     </li>
   );
