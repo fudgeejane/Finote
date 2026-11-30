@@ -915,7 +915,7 @@ export function useNotes() {
 
     const createNote = async () => {
         if (!notebookId) {
-            navigate("/home");
+            navigate("/dashboard");
             return;
         }
         if (loading) return;

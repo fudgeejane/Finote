@@ -101,7 +101,7 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
       if (stage === "signin") {
         const user = await signIn(form.email, form.password, form.rememberMe);
         onClose();
-        navigate(user.profileComplete ? "/home" : "/complete-profile", {
+        navigate(user.profileComplete ? "/dashboard" : "/complete-profile", {
           replace: true,
         });
       } else if (stage === "signup") {

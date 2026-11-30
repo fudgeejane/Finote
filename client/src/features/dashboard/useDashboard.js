@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import useLearningActivitySummary from "../../hooks/useLearningActivitySummary";
-import { sortNotebooks } from "./homeHelpers";
+import { sortNotebooksNewestFirst } from "./dashboardHelpers";
 
-const MIN_NOTEBOOK_LOADING_MS = 2000;
-
-export function useHome() {
+export function useDashboard() {
     const [notebooks, setNotebooks] = useState([]);
-    const [sortBy, setSortBy] = useState("recent");
     const [openMenuId, setOpenMenuId] = useState(null);
     const [modal, setModal] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -18,13 +15,12 @@ export function useHome() {
     const { summary: activity, status: activityStatus, error: activityError, retry: retryActivity } = useLearningActivitySummary();
     const { user, apiRequest } = useAuth();
 
-    const visibleNotebooks = sortNotebooks(notebooks, sortBy);
+    const visibleNotebooks = sortNotebooksNewestFirst(notebooks);
     const greetingName = user?.firstName || user?.email?.split("@")[0] || "there";
 
     useEffect(() => {
         let active = true;
         const loadNotebooks = async () => {
-            const loadingStartedAt = Date.now();
             setLoading(true);
             setError("");
             setLoadError("");
@@ -37,10 +33,6 @@ export function useHome() {
                     setLoadError(requestError.message);
                 }
             } finally {
-                const remainingLoadingMs = MIN_NOTEBOOK_LOADING_MS - (Date.now() - loadingStartedAt);
-                if (remainingLoadingMs > 0) {
-                    await new Promise((resolve) => window.setTimeout(resolve, remainingLoadingMs));
-                }
                 if (active) setLoading(false);
             }
         };
@@ -119,8 +111,6 @@ export function useHome() {
         setModal,
         setOpenMenuId,
         setReloadToken,
-        setSortBy,
-        sortBy,
         visibleNotebooks,
     };
 }

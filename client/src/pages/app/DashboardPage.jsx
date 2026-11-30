@@ -1,7 +1,7 @@
-import { useHome } from "../../features/home/useHome";
+import { useDashboard } from "../../features/dashboard/useDashboard";
 import Styling from "../../components/theme/Styling";
 import { Link } from "react-router-dom";
-import { Flame, BadgePlus, Ellipsis, ArrowUpDown } from "lucide-react";
+import { Flame, BadgePlus, Ellipsis } from "lucide-react";
 import NotebookModal from "../../components/utils/notes/NotebookModal";
 
 const NOTEBOOK_GRID_CLASSES = "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4";
@@ -34,15 +34,21 @@ function NotebookCard({ notebook, styles, menuOpen, onToggleMenu, onEdit, onDele
 }
 
 function NotebookGridSkeleton({ styles }) {
-    const placeholders = [0, 1, 2];
+    const placeholders = [0, 1, 2, 3];
     const shimmer = "motion-safe:animate-pulse rounded bg-current/10";
     return (
-        <div role="status" aria-busy="true" className="space-y-3">
+        <div role="status" aria-busy="true" aria-label="Loading notebooks">
             <div aria-hidden="true" className={NOTEBOOK_GRID_CLASSES}>
                 {placeholders.map((index) => (
                     <article key={index} className={`overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg}`}>
-                        <div className="flex h-28 flex-col justify-between p-4"><span className={`${shimmer} h-2.5 w-16`} /><span className={`${shimmer} h-5 w-3/5`} /></div>
-                        <div className="flex items-center justify-between px-4 py-2"><span className={`${shimmer} h-3 w-12`} /><span className={`${shimmer} h-4 w-4`} /></div>
+                        <div className="flex h-28 flex-col justify-between p-4">
+                            <span className={`${shimmer} h-2.5 w-16`} />
+                            <span className={`${shimmer} h-5 w-3/5`} />
+                        </div>
+                        <div className="flex items-center justify-between px-4 py-4">
+                            <span className={`${shimmer} h-3 w-16`} />
+                            <span className={`${shimmer} h-4 w-4 rounded-full`} />
+                        </div>
                     </article>
                 ))}
             </div>
@@ -53,18 +59,18 @@ function NotebookGridSkeleton({ styles }) {
 function StudyStreakSkeleton() {
     const shimmer = "motion-safe:animate-pulse rounded bg-current/10";
     return (
-        <div aria-hidden="true" className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <div className="flex items-center gap-1.5"><span className={`${shimmer} h-6 w-6 rounded-full`} /><span className={`${shimmer} h-9 w-8`} /></div>
-            <div className="flex items-center gap-2">{[0, 1, 2, 3, 4, 5, 6].map((day) => <span key={day} className={`${shimmer} h-5 w-5 rounded-full`} />)}</div>
+        <div role="status" aria-busy="true" aria-label="Loading study streak" className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={`${shimmer} h-9 w-8`} />
+            <span aria-hidden="true" className={`${shimmer} h-4 w-10`} />
         </div>
     );
 }
 
-export default function HomePage() {
+export default function DashboardPage() {
     const styles = Styling();
-    const { activity, activityError, activityLoading, busy, createNotebook, deleteNotebook, editNotebook, error, greetingName, loadError, loading, modal, openMenuId, retryActivity, setError, setModal, setOpenMenuId, setReloadToken, setSortBy, sortBy, visibleNotebooks } = useHome();
+    const { activity, activityError, activityLoading, busy, createNotebook, deleteNotebook, editNotebook, error, greetingName, loadError, loading, modal, openMenuId, retryActivity, setError, setModal, setOpenMenuId, setReloadToken, visibleNotebooks } = useDashboard();
     return (
-        <div className={`mx-auto w-full max-w-[1440px] space-y-4 ${styles.primaryText} ${styles.themeTransition}`}>
+        <div className={`mx-auto w-full max-w-7xl space-y-4 ${styles.primaryText} ${styles.themeTransition}`}>
             <section className={`border-b pb-4 ${styles.border}`}>
                 <h1 className={`mt-1 font-serif text-4xl font-semibold leading-tight sm:text-5xl ${styles.primaryText}`}>
                     Hello, {greetingName}
@@ -89,38 +95,13 @@ export default function HomePage() {
                         className="flex flex-wrap items-center gap-x-5 gap-y-3 focus-visible:outline-2 focus-visible:outline-offset-4"
                     >
                         <div className="flex items-center gap-1.5">
-                            {(activity?.streak || 0) > 0 && <Flame className={`h-6 w-6 ${styles.streakIconText}`} fill="currentColor" aria-hidden="true" />}
+                            {(activity?.streak || 0) > 0 && <Flame className={`h-6 w-6 ${styles.blueText}`} fill="currentColor" aria-hidden="true" />}
                             <span className="font-serif text-3xl font-bold leading-none">{activity?.streak || 0}</span>
                             <span className={`text-sm ${styles.secondaryText}`}>{(activity?.streak || 0) === 1 ? "day" : "days"}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-                            <div role="group" aria-label="Study activity Monday through Sunday this week" className="flex items-center gap-2">
-                                {(activity?.days || []).map((day) => (
-                                    <div key={day.date} className="flex flex-col items-center gap-0.5" aria-label={`${new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}: ${day.active ? "study activity" : "no activity"}`}>
-                                        <Flame className={`h-5 w-5 ${day.active ? "text-orange-500" : styles.tertiaryText}`} fill={day.active ? "currentColor" : "none"} aria-hidden="true" />
-                                        <span className={`text-[11px] font-medium ${styles.tertiaryText}`}>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}</span>
-                                        <span className="sr-only">{day.active ? "Activity completed" : "No activity"}</span>
-                                    </div>
-                                ))}
-                            </div>
                         </div>
                     </Link>
                 )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                    <div className={`flex items-center gap-2 rounded-lg   px-3 ${styles.buttonFrost}`}>
-                        <ArrowUpDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <select
-                            id="notebook-sort"
-                            value={sortBy}
-                            onChange={(event) => setSortBy(event.target.value)}
-                            className={`min-w-0 bg-transparent cursor-pointer py-2 text-sm outline-none ${styles.primaryText}`}
-                        >
-                            <option value="recent">Recent</option>
-                            <option value="oldest">Oldest</option>
-                            <option value="name-asc">A–Z</option>
-                            <option value="name-desc">Z–A</option>
-                        </select>
-                    </div>
                     <button
                         type="button"
                         disabled={busy}

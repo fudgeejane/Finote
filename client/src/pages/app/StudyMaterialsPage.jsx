@@ -184,7 +184,7 @@ export default function StudyMaterialsPage({ type }) {
                                     {activeTab === "flashcards" ? "No flashcard decks yet" : "No mock exams yet"}
                                 </h2>
                                 <p className={`mt-2 max-w-md text-sm  ${styles.secondaryText}`}>
-                                    Create a note in one of your notebooks before generating {activeTab === "flashcards" ? "flashcards" : "mock exams"}. <Link to="/home" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link>
+                                    Create a note in one of your notebooks before generating {activeTab === "flashcards" ? "flashcards" : "mock exams"}. <Link to="/dashboard" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link>
                                 </p>
                             </div>
                         </div>

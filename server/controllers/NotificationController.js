@@ -4,6 +4,7 @@ const User = require("../models/User");
 const preferenceFields = {
   examResult: ["examResult", "Exam results"],
   classReminder: ["classReminder", "Class reminders"],
+  eventReminder: ["eventReminder", "Event reminders"],
   accountSecurity: ["accountSecurity", "Account and security updates"],
 };
 

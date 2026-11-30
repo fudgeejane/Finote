@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
-import {
-    countOccurrencesThisWeek,
-    getNextClass,
-    getTodayClasses,
-    minute,
-} from "../../components/utils/schedule/ScheduleUtils";
+import { minute } from "../../components/utils/schedule/ScheduleUtils";
 
 export const EMPTY_CLASS = {
     subject: "",
@@ -28,15 +23,14 @@ export const EMPTY_CLASS = {
 export function useSchedule() {
     const { apiRequest, user } = useAuth();
     const [classes, setClasses] = useState([]);
+    const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [openActionId, setOpenActionId] = useState(null);
+    const [eventBusy, setEventBusy] = useState(false);
+    const [eventModal, setEventModal] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [modal, setModal] = useState(null);
-    const [view, setView] = useState("Week");
-    const [expandedMonthDay, setExpandedMonthDay] = useState(null);
-    const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
     const [now, setNow] = useState(() => new Date());
     const requestSequence = useRef(0);
 
@@ -46,9 +40,13 @@ export function useSchedule() {
         setLoading(true);
         setError("");
         try {
-            const result = await apiRequest("/schedules", { signal });
+            const [result, eventResult] = await Promise.all([
+                apiRequest("/schedules", { signal }),
+                apiRequest("/events", { signal }),
+            ]);
             if (signal?.aborted || requestId !== requestSequence.current) return;
             setClasses(result.schedules || []);
+            setEvents(eventResult.events || []);
         } catch (requestError) {
             if (signal?.aborted || requestId !== requestSequence.current || requestError.name === "AbortError") return;
             setError(requestError.message || "Could not load schedules.");
@@ -127,29 +125,66 @@ export function useSchedule() {
         }
     };
 
+    const saveEvent = async (item) => {
+        setEventBusy(true);
+        setError("");
+        try {
+            const isEdit = Boolean(item.id);
+            const { id, ...body } = item;
+            const result = await apiRequest(
+                isEdit ? `/events/${encodeURIComponent(id)}` : "/events",
+                { method: isEdit ? "PUT" : "POST", body: JSON.stringify(body) },
+            );
+            setEvents((current) => isEdit
+                ? current.map((event) => event.id === result.event.id ? result.event : event)
+                : [...current, result.event]);
+            setEventModal(null);
+            toast.success(isEdit ? "Event updated." : "Event added.");
+            return true;
+        } catch (requestError) {
+            setError(requestError.message || "Could not save event.");
+            toast.error(requestError.message || "Could not save event.");
+            return false;
+        } finally {
+            setEventBusy(false);
+        }
+    };
+
+    const deleteEvent = async (item) => {
+        setEventBusy(true);
+        setError("");
+        try {
+            await apiRequest(`/events/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+            setEvents((current) => current.filter((event) => event.id !== item.id));
+            toast.success("Event deleted.");
+            return true;
+        } catch (requestError) {
+            setError(requestError.message || "Could not delete event.");
+            toast.error(requestError.message || "Could not delete event.");
+            return false;
+        } finally {
+            setEventBusy(false);
+        }
+    };
+
     return {
         busy,
         classes,
         deleteClass,
         deleteTarget,
         error,
-        expandedMonthDay,
+        eventBusy,
+        eventModal,
+        events,
         load,
         loading,
         modal,
-        month,
         now,
-        openActionId,
         saveClass,
-        setExpandedMonthDay,
+        saveEvent,
+        deleteEvent,
         setDeleteTarget,
+        setEventModal,
         setModal,
-        setMonth,
-        setOpenActionId,
-        setView,
-        todayClasses: useMemo(() => getTodayClasses(classes, now), [classes, now]),
-        nextClass: useMemo(() => getNextClass(classes, now), [classes, now]),
-        weekCount: useMemo(() => countOccurrencesThisWeek(classes), [classes]),
-        view,
     };
 }

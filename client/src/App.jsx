@@ -9,7 +9,7 @@ import TermsOfServicesPage from "./pages/public/TermsOfServicesPage";
 import PrivacyPolicyPage from "./pages/public/PrivacyPolicyPage";
 import ContactPage from "./pages/public/ContactPage";
 import PrivateLayout from "./layout/PrivateLayout";
-import HomePage from "./pages/app/HomePage";
+import DashboardPage from "./pages/app/DashboardPage";
 import NotesPage from "./pages/app/NotesPage";
 import FlashcardsPage from "./pages/app/FlashcardsPage";
 import MockExamsPage from "./pages/app/MockExamsPage";
@@ -24,7 +24,7 @@ import { PublicOnly, RequireUser } from "./auth/RouteGuards";
 import CompleteProfilePage from "./pages/app/CompleteProfilePage";
 import StatusPage from "./components/pages/StatusPage";
 import PomodoroPage from "./pages/app/PomodoroPage";
-import AIChatPage from "./pages/app/AIChatPage";
+import FinniePage from "./pages/app/FinniePage";
 
 function LegacyStudyToolsRedirect() {
   const { search, state } = useLocation();
@@ -54,9 +54,9 @@ const router = createBrowserRouter([
       {
         element: <PrivateLayout />,
         children: [
-          { path: "home", element: <HomePage /> },
-          { path: "dashboard", element: <Navigate to="/home" replace /> },
-          { path: "app/dashboard", element: <Navigate to="/home" replace /> },
+          { path: "dashboard", element: <DashboardPage /> },
+          { path: "home", element: <Navigate to="/dashboard" replace /> },
+          { path: "app/dashboard", element: <Navigate to="/dashboard" replace /> },
           { path: "notes", element: <NotesPage /> },
           { path: "study-tools", element: <LegacyStudyToolsRedirect /> },
           { path: "recall-rush", element: <RecallRushPage /> },
@@ -64,7 +64,8 @@ const router = createBrowserRouter([
           { path: "matching-type", element: <MatchingTypePage /> },
           { path: "matching-type/:materialId", element: <MatchingTypePage /> },
           { path: "pomodoro", element: <PomodoroPage /> },
-          { path: "ai-chat", element: <AIChatPage /> },
+          { path: "finnie", element: <FinniePage /> },
+          { path: "ai-chat", element: <Navigate to="/finnie" replace /> },
           { path: "flashcards", element: <FlashcardsPage /> },
           { path: "flashcards/:materialId", element: <FlashCardPage /> },
           { path: "mock-exams", element: <MockExamsPage /> },

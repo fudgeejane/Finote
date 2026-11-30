@@ -2,6 +2,8 @@ import { useDarkMode } from './DarkModeContext';
 
 export default function Styling() {
   const { darkMode } = useDarkMode();
+  const primaryText = darkMode ? 'text-[#E8E8E8]' : 'text-[#262626]';
+  const secondaryText = darkMode ? 'text-[#B0B0B0]' : 'text-[#595959]';
 
   return {
     // Notes workspace palette, consumed by NotesPage through its CSS custom properties.
@@ -48,6 +50,10 @@ export default function Styling() {
     // Backgrounds (dark: secondary sits lighter than primary, like white on #FAFAFA in light)
     primaryBg: darkMode ? 'bg-[#171717]' : 'bg-[#FAFAFA]',
     secondaryBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
+
+    pageHeaderText: 'font-serif text-2xl font-semibold sm:text-3xl md:text-4xl',
+    pageSubheadText: `mt-2 max-w-2xl text-base ${secondaryText}`,
+
     sidebarCanvasBg: darkMode ? 'bg-[#090A0F]' : 'bg-[#F3F4FA]',
     sidebarBg: darkMode ? 'bg-[#12141B]' : 'bg-[#FAFAFD]',
     sidebarActiveBg: darkMode ? 'bg-[#242642]' : 'bg-[#E9E9FF]',
@@ -108,15 +114,15 @@ export default function Styling() {
 
     // Inputs
     input: darkMode
-  ? 'focus:outline-none focus:ring-2 focus:ring-blue-400/30 focus:border-blue-400 bg-[#292929] border-[#3A3A3A] text-[#E0E0E0] placeholder:text-[#8A8A8A]'
-  : 'focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 bg-[#FAFAFA] border-[#E0E0E0] text-[#333333] placeholder:text-[#707070]',
+  ? 'focus:outline-none focus:ring-2 focus:ring-blue-400/30 focus:border-blue-400 bg-[#292929] border border-[#3A3A3A] text-[#E0E0E0] placeholder:text-[#8A8A8A]'
+  : 'focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 bg-[#FAFAFA] border border-[#E0E0E0] text-[#333333] placeholder:text-[#707070]',
     dotTheme: darkMode
       ? 'text-[#C9C9C9] hover:bg-[#3C3C3C]'
       : 'text-[#333333] hover:bg-gray-200',
 
     // Text
-    primaryText: darkMode ? 'text-[#E8E8E8]' : 'text-[#262626]',
-    secondaryText: darkMode ? 'text-[#B0B0B0]' : 'text-[#595959]',
+    primaryText,
+    secondaryText,
     tertiaryText: darkMode ? 'text-[#8F8F8F]' : 'text-[#707070]',
     primaryTextHover: darkMode ? 'hover:text-white' : 'hover:text-gray-900',
 
@@ -175,10 +181,18 @@ export default function Styling() {
     redBg2: darkMode ? 'bg-red-500/20' : 'bg-red-200/50',
     blueBg: darkMode ? 'bg-blue-500/20' : 'bg-blue-100',
     blueBg2: darkMode ? 'bg-blue-500/20' : 'bg-blue-200/50',
+    cyanBg: darkMode ? 'bg-cyan-500/20' : 'bg-cyan-100',
+    cyanBg2: darkMode ? 'bg-cyan-500/20' : 'bg-cyan-200/50',
+    pinkBg: darkMode ? 'bg-pink-500/20' : 'bg-pink-100',
+    pinkBg2: darkMode ? 'bg-pink-500/20' : 'bg-pink-200/50',
+    tealBg: darkMode ? 'bg-teal-500/20' : 'bg-teal-100',
+    tealBg2: darkMode ? 'bg-teal-500/20' : 'bg-teal-200/50',
     greenBg2: darkMode ? 'bg-green-500/20' : 'bg-green-200/50',
     grayBg: darkMode ? 'bg-[#242526]/90' : 'bg-gray-100',
     grayBg2: darkMode ? 'bg-gray-500/10' : 'bg-gray-200/50',
     purpleBg2: darkMode ? 'bg-purple-500/20' : 'bg-purple-200/50',
+    indigoBg2: darkMode ? 'bg-indigo-500/20' : 'bg-indigo-200/50',
+    limeBg2: darkMode ? 'bg-lime-500/20' : 'bg-lime-200/50',
 
     shadow: darkMode
       ? 'shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
@@ -188,6 +202,9 @@ export default function Styling() {
     blueBg2hover: darkMode
       ? 'hover:bg-blue-500/30 hover:border-blue-500/50 cursor-pointer'
       : 'hover:bg-blue-200/80 hover:border-blue-400 cursor-pointer',
+    yellowBg2hover: darkMode
+      ? 'hover:bg-yellow-500/30 hover:border-yellow-500/50 cursor-pointer'
+      : 'hover:bg-yellow-200/80 hover:border-yellow-400 cursor-pointer',
     purpleBg2hover: darkMode
       ? 'hover:bg-purple-500/30 hover:border-purple-500/50 cursor-pointer'
       : 'hover:bg-purple-200/80 hover:border-purple-400 cursor-pointer',
@@ -197,6 +214,21 @@ export default function Styling() {
     greenBg2Hover: darkMode
       ? 'hover:bg-green-500/30 hover:border-green-500/50 cursor-pointer'
       : 'hover:bg-green-200/80 hover:border-green-400 cursor-pointer',
+      cyanBg2Hover: darkMode
+      ? 'hover:bg-cyan-500/30 hover:border-cyan-500/50 cursor-pointer'
+      : 'hover:bg-cyan-200/80 hover:border-cyan-400 cursor-pointer',
+      pinkBg2Hover: darkMode
+      ? 'hover:bg-pink-500/30 hover:border-pink-500/50 cursor-pointer'
+      : 'hover:bg-pink-200/80 hover:border-pink-400 cursor-pointer',
+      tealBg2Hover: darkMode
+      ? 'hover:bg-teal-500/30 hover:border-teal-500/50 cursor-pointer'
+      : 'hover:bg-teal-200/80 hover:border-teal-400 cursor-pointer',
+      indigoBg2Hover: darkMode
+      ? 'hover:bg-indigo-500/30 hover:border-indigo-500/50 cursor-pointer'
+      : 'hover:bg-indigo-200/80 hover:border-indigo-400 cursor-pointer',
+      limeBg2Hover: darkMode
+      ? 'hover:bg-lime-500/30 hover:border-lime-500/50 cursor-pointer'
+      : 'hover:bg-lime-200/80 hover:border-lime-400 cursor-pointer',
 
     gamingBg: darkMode
       ? 'bg-gradient-to-r from-purple-700 via-blue-700 to-slate-900'
@@ -216,6 +248,11 @@ export default function Styling() {
     greenBorder: darkMode ? 'border-green-500/40' : 'border-green-300',
     grayBorder: darkMode ? 'border-gray-600' : 'border-gray-300',
     purpleBorder: darkMode ? 'border-purple-500/40' : 'border-purple-300',
+    cyanBorder: darkMode ? 'border-cyan-500/40' : 'border-cyan-300',
+    pinkBorder: darkMode ? 'border-pink-500/40' : 'border-pink-300',
+    tealBorder: darkMode ? 'border-teal-500/40' : 'border-teal-300',
+    indigoBorder: darkMode ? 'border-indigo-500/40' : 'border-indigo-300',
+    limeBorder: darkMode ? 'border-lime-500/40' : 'border-lime-300',
 
     // Answers
     correct: darkMode
@@ -275,5 +312,11 @@ export default function Styling() {
     navBg: darkMode
       ? 'bg-gray-800 hover:bg-gray-700 text-gray-100'
       : 'bg-gray-200 hover:bg-gray-300 text-gray-700',
+
+    // Modal
+    modalBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
+    modalHeaderText: `${primaryText} text-xl font-bold`,
+    modalSubheadText: `${secondaryText} text-xs mt-1.5`,
+    modalContentText: `${primaryText} text-sm my-6 `,
   };
 }

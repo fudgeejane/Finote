@@ -354,7 +354,7 @@ export function useCompleteProfile() {
       });
 
       setUser((current) => ({ ...current, ...response.user }));
-      navigate("/home", { replace: true });
+      navigate("/dashboard", { replace: true });
       toast.success(response.message || "Profile completed.");
       if (pictureWarning) toast.error(pictureWarning);
     } catch (error) {

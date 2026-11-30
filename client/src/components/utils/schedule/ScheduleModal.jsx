@@ -36,6 +36,7 @@ export default function ScheduleModal({
   busy = false,
   onClose,
   onSave,
+  onDelete,
 }) {
   const localStyles = Styling();
   const styles = providedStyles || localStyles;
@@ -74,7 +75,7 @@ export default function ScheduleModal({
           className={`z-10 flex shrink-0 items-start border-b p-4 ${styles.border} ${styles.secondaryBg}`}
         >
           <div>
-            <h2 id="schedule-modal-title" className="text-xl font-bold">
+            <h2 id="schedule-modal-title" className={`${styles.modalHeaderText}`}>
               {step === "select"
                 ? "Select a class"
                 : step === "view"
@@ -83,7 +84,7 @@ export default function ScheduleModal({
                   ? "Edit class"
                   : "Add new class"}
             </h2>
-            <p className={`mt-1 text-xs ${styles.secondaryText}`}>
+            <p className={`${styles.modalSubheadText}`}>
               {step === "select"
                 ? "Choose the class you want to edit."
                 : step === "view"
@@ -240,6 +241,7 @@ export default function ScheduleModal({
                   >
                     <option>Lecture</option>
                     <option>Laboratory</option>
+                    <option>Lecture & Laboratory</option>
                     <option>Online</option>
                     <option>Hybrid</option>
                   </select>
@@ -258,7 +260,7 @@ export default function ScheduleModal({
                       type="button"
                       aria-pressed={form.days.includes(day.key)}
                       onClick={() => toggleDay(day.key)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${form.days.includes(day.key) ? "border-blue-500 bg-blue-500 text-white" : `${styles.border} ${styles.secondaryText}`}`}
+                      className={`rounded-lg  cursor-pointer border px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${form.days.includes(day.key) ? "border-blue-500 bg-blue-500 text-white hover:bg-blue-600" : `${styles.border} ${styles.secondaryText} ${styles.secondaryBgHover}`}`}
                     >
                       {day.label}
                     </button>
@@ -295,7 +297,7 @@ export default function ScheduleModal({
                     type="checkbox"
                     checked={Boolean(form.reminderEnabled)}
                     onChange={(e) => set("reminderEnabled", e.target.checked)}
-                    className="mt-0.5 accent-blue-600"
+                    className={`mt-0.5 rounded border ${styles.border} accent-blue-600`}
                   />
                   <span>
                     <span className="block font-medium">
@@ -327,28 +329,47 @@ export default function ScheduleModal({
                     </select>
                   </label>
                 )}
+
+                
               </fieldset>
-            </div>
-            <div
-              className={`flex shrink-0 items-center justify-end gap-2 border-t p-4 ${styles.border}`}
-            >
-             
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost}`}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!canSave || busy}
-                  className={`rounded-lg px-4 py-2 text-sm ${styles.buttonPrimary} disabled:opacity-50`}
-                >
-                  {busy ? "Saving…" : form.id ? "Save changes" : "Add class"}
-                </button>
+
+    
+              <div className={`rounded-lg border ${styles.headerBg} ${styles.border} ${styles.primaryText} p-4`}>
+                <div className="flex items-start gap-3">
+                  <div>
+                    <h2 className={`text-lg font-bold ${styles.redText}`}>
+                      Danger Zone
+                    </h2>
+                    <p className={`mt-1 text-sm ${styles.secondaryText}`}>
+                      These actions are permanent and cannot be undone. This will permanently remove the schedule and all its associated data.
+                    </p>
+                  </div>
+                </div>
+                {form.id && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onDelete(form)}
+                    className={`mt-4 text-center w-36 text-center py-2 rounded-lg border text-sm ${styles.buttonDanger} disabled:opacity-50`}
+                  >
+                    {busy ? "Deleting..." : "Delete Schedule"}
+                  </button>
+                )}
               </div>
+              
+            </div>
+            <div className={`flex shrink-0 items-center justify-end gap-2 border-t p-4 ${styles.border}`}>
+              <button type="button" disabled={busy} onClick={onClose} className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost}`}>
+                Cancel
+              </button>
+              
+              <button
+                type="submit"
+                disabled={!canSave || busy}
+                className={`rounded-lg px-4 py-2 text-sm ${styles.buttonPrimary} disabled:opacity-50`}
+              >
+                {busy ? "Saving…" : form.id ? "Save changes" : "Add class"}
+              </button>
             </div>
           </form>
         )}
@@ -373,21 +394,21 @@ export function ScheduleDeleteModal({ item, styles: providedStyles, busy = false
         aria-modal="true"
         aria-labelledby="delete-schedule-title"
         aria-describedby="delete-schedule-description"
-        className={`w-full max-w-sm rounded-lg border p-6 shadow-2xl ${styles.border} ${styles.secondaryBg}`}
+        className={`w-full max-w-sm rounded-xl border p-6 shadow-2xl ${styles.border} ${styles.modalBg}`}
       >
         <div className="flex items-start gap-3">
           
           <div>
-            <h2 id="schedule-modal-title" className="text-xl font-bold mb-4">
+            <h2 id="schedule-modal-title" className={styles.modalHeaderText}>
               Delete this class?
             </h2>
-            <p id="delete-schedule-description" className={`mt-1 text-sm ${styles.secondaryText}`}>
-              <strong className={styles.primaryText}>{item.subject}</strong>{" "}
+            <p id="delete-schedule-description" className={styles.modalContentText}>
+              <strong>{item.subject}</strong>{" "}
               will be permanently removed from your schedule, and its future reminders will be cancelled.
             </p>
           </div>
         </div>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="flex justify-end gap-2">
           <button 
             type="button" 
             disabled={busy} 
@@ -441,7 +462,7 @@ function Field({
         required={required}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className={`w-full rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.input}`}
+        className={`w-full rounded-lg border px-4 py-2 ${styles.input}`}
       />
     </label>
   );

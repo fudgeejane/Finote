@@ -2,7 +2,7 @@ const Notification = require("../models/Notification");
 const User = require("../models/User");
 const { sendNotificationEmail } = require("./EmailService");
 
-const preferenceKey = { "exam-result": "examResult", "class-reminder": "classReminder", "account-security": "accountSecurity" };
+const preferenceKey = { "exam-result": "examResult", "class-reminder": "classReminder", "event-reminder": "eventReminder", "account-security": "accountSecurity" };
 
 async function createNotification({ user: userId, dedupeKey, type, title, message, href, occurredAt = new Date() }) {
   const user = await User.findById(userId).select("notificationPreferences").lean();

@@ -2,6 +2,7 @@ export default function SettingsNotificationsForm({ preferences, savedPreference
     const events = [
         ["examResult", "Exam results"],
         ["classReminder", "Class reminders"],
+        ["eventReminder", "Event reminders"],
         ["accountSecurity", "Account and security updates"],
     ];
 

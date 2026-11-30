@@ -10,12 +10,12 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Bot,
   BrainCircuit,
   Calendar,
   ChevronDown,
   ClipboardCheck,
-  Home,
-  MessageCircle,
+  LayoutDashboard,
   LogOut,
   Moon,
   PanelLeftClose,
@@ -36,10 +36,10 @@ const navigation = [
   {
     label: "Workspace",
     items: [
-      { label: "Home", to: "/home", icon: Home },
+      { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
       { label: "Schedule", to: "/schedule", icon: Calendar },
       { label: "Progress", to: "/progress", icon: BarChart3 },
-      { label: "Finnie", to: "/ai-chat", icon: MessageCircle },
+      { label: "Finnie", to: "/finnie", icon: Bot },
     ],
   },
   {
@@ -68,7 +68,7 @@ function SidebarSections({ styles, mobileDrawerOpen, onNavigate }) {
           >
             {section.label}
           </h2>
-          <div className="space-y-1">
+          <div className="space-y-1 mt-2">
             {section.items.map(({ label, to, icon: Icon }) => (
               <NavLink
                 key={to}
@@ -78,7 +78,7 @@ function SidebarSections({ styles, mobileDrawerOpen, onNavigate }) {
                 className={({ isActive }) =>
                   `flex min-h-11 items-center justify-start gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                     isActive
-                      ? `${styles.sidebarActiveBg} ${styles.sidebarAccentText}`
+                      ? `${styles.secondaryBgActive}  `
                       : `${styles.sidebarText} ${styles.secondaryBgHover} ${styles.sidebarTextHover}`
                   }`
                 }
@@ -337,14 +337,22 @@ export default function PrivateLayout() {
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
     "Account";
+
+  // FIX 1: added `self-start` (and `md:self-start` for the mobile-open state)
+  // so the flex container doesn't stretch the sidebar to the full page height.
+  // That lets `sticky top-0 h-dvh` actually stay pinned while scrolling.
   const sidebarClassName = mobileSidebarOpen
-    ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] p-4 shadow-2xl md:sticky md:inset-auto md:top-0 md:z-30 md:w-56 md:shadow-none lg:w-64"
+    ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:w-56 md:shadow-none lg:w-64"
     : sidebarCollapsed
-      ? "sticky top-0 hidden h-dvh md:invisible md:flex md:w-0 md:border-0 md:p-0 md:z-30"
-      : "sticky top-0 hidden h-dvh md:flex md:w-56 md:p-4 md:z-30 lg:w-64";
+      ? "sticky top-0 hidden h-dvh self-start md:invisible md:flex md:w-0 md:border-0 md:p-0 md:z-30"
+      : "sticky top-0 hidden h-dvh self-start md:flex md:w-56 md:p-4 md:z-30 lg:w-64";
 
   return (
-     <div className={`flex min-h-dvh overflow-x-hidden ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
+    // FIX 2: `overflow-x-hidden` -> `overflow-x-clip`.
+    // `overflow-x-hidden` turns this div into a scroll container, which breaks
+    // `position: sticky` relative to the viewport. `clip` clips overflow
+    // without creating a scroll container.
+    <div className={`flex min-h-dvh overflow-x-clip ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
       {mobileSidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] md:hidden"
@@ -366,7 +374,7 @@ export default function PrivateLayout() {
         className={`flex min-w-0 shrink-0 flex-col overflow-visible border-r ${styles.headerBg} ${styles.border} transition-[width,padding,transform] duration-300 ease-in-out motion-reduce:transition-none ${sidebarClassName}`}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
-          <Link to="/home" aria-label="Finote home" className="flex h-10 min-w-0 items-center justify-start gap-2">
+          <Link to="/dashboard" aria-label="Finote dashboard" className="flex h-10 min-w-0 items-center justify-start gap-2">
             <img src={Logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
             <span className={`${mobileSidebarOpen ? "" : "hidden md:inline"} truncate text-lg font-medium italic text-blue-500`}>Finote</span>
           </Link>
@@ -408,9 +416,9 @@ export default function PrivateLayout() {
         >
           <Search className="h-4 w-4 shrink-0" />
           <span className={`${mobileSidebarOpen ? "" : "sr-only md:not-sr-only"} min-w-0 flex-1 truncate text-left text-xs`}>
-            Search workspace
+            Search
           </span>
-          <kbd className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[9px] xl:inline-flex ${styles.border} ${styles.sidebarMutedText}`}>
+          <kbd className={`rounded border px-1.5 py-0.5 text-[9px]  ${styles.border} ${styles.sidebarMutedText}`}>
             Ctrl K
           </kbd>
         </button>
@@ -475,7 +483,7 @@ export default function PrivateLayout() {
                 aria-expanded={profileMenuOpen}
                 aria-controls="profile-menu"
                 title="Profile"
-                className={`flex min-h-11 w-full items-center justify-start gap-2 rounded-lg px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${styles.secondaryBgHover}`}
+                className={`flex min-h-11 w-full items-center justify-start gap-2 rounded-lg px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${styles.secondaryBgHover} ${styles.secondaryBg}`}
               >
                 <span className="relative block h-8 w-8 shrink-0">
                   {user?.profilePictureUrl ? (
@@ -695,7 +703,7 @@ export default function PrivateLayout() {
             </button>
           )}
         </div>
-        <div className="mx-auto w-full max-w-7xl p-4">
+        <div className="mx-auto w-full  p-4 sm:p-6 md:p-8">
           <Outlet />
         </div>
       </main>

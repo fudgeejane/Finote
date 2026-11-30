@@ -3,7 +3,7 @@ import { MessageCircle, Plus, Send } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import Styling from "../../components/theme/Styling";
 
-export default function AIChatPage() {
+export default function FinniePage() {
     const styles = Styling();
     const { apiRequest } = useAuth();
     const [conversations, setConversations] = useState([]);

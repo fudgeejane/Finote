@@ -1,5 +1,7 @@
 const Schedule = require("../models/Schedule");
 const ScheduleReminder = require("../models/ScheduleReminder");
+const EventReminder = require("../models/EventReminder");
+const UpcomingEvent = require("../models/UpcomingEvent");
 const { createNotification } = require("./NotificationService");
 
 const DAY_INDEX = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
@@ -70,11 +72,83 @@ async function processDueReminders(now = new Date()) {
       }
     }
   }
+  await processDueEventReminders(now);
+}
+
+const REMINDER_MINUTES = { minutes: 1, hours: 60, days: 1440, weeks: 10080 };
+function reminderLabel({ amount, unit }) {
+  const phrase = amount === 1 ? unit.slice(0, -1) : unit;
+  return `${amount} ${phrase}`;
+}
+async function processDueEventReminders(now = new Date()) {
+  const events = await UpcomingEvent.find({ startsAt: { $gt: now }, reminders: { $ne: [] } }).lean();
+  for (const event of events) {
+    for (const reminder of event.reminders) {
+      const offsetMinutes = reminder.amount * REMINDER_MINUTES[reminder.unit];
+      const dueAt = new Date(event.startsAt.getTime() - offsetMinutes * 60_000);
+      if (dueAt > now) continue;
+      const key = `${event._id}:${event.reminderRevision}:${offsetMinutes}`;
+      let delivery;
+      try {
+        delivery = await EventReminder.findOneAndUpdate(
+          { key, status: "pending", retryAt: { $lte: now } },
+          { $set: { status: "sending" }, $inc: { attempts: 1 }, $setOnInsert: { event: event._id } },
+          { new: true, upsert: true, setDefaultsOnInsert: true },
+        );
+      } catch (error) {
+        if (error.code === 11000) continue;
+        throw error;
+      }
+      if (!delivery || delivery.status !== "sending") continue;
+      try {
+        const current = await UpcomingEvent.findOne({
+          _id: event._id,
+          reminderRevision: event.reminderRevision,
+          startsAt: { $gt: now },
+        }).lean();
+        if (!current) {
+          await EventReminder.deleteOne({ _id: delivery._id, status: "sending" });
+          continue;
+        }
+        const eventTime = new Date(event.startsAt).toLocaleTimeString("en", {
+          timeZone: event.timezone,
+          hour: "numeric",
+          minute: "2-digit",
+        });
+        const eventDate = new Intl.DateTimeFormat("en", {
+          timeZone: event.timezone,
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        }).format(event.startsAt);
+        const eventWhen = event.allDay ? `on ${eventDate} (all day)` : `at ${eventTime} on ${eventDate}`;
+        await createNotification({
+          user: event.user,
+          dedupeKey: `event:${key}`,
+          type: "event-reminder",
+          title: `Upcoming event: ${event.title}`,
+          message: `${event.title} starts in ${reminderLabel(reminder)}, ${eventWhen}.`,
+          href: "/schedule",
+          occurredAt: now,
+        });
+        await EventReminder.updateOne({ _id: delivery._id, status: "sending" }, { $set: { status: "sent" } });
+      } catch (error) {
+        console.error("Event reminder delivery failed:", error.message);
+        await EventReminder.updateOne(
+          { _id: delivery._id, status: "sending" },
+          { $set: { status: "pending", retryAt: new Date(now.getTime() + Math.min(60, 2 ** delivery.attempts) * 60_000) } },
+        );
+      }
+    }
+  }
 }
 function startScheduleReminderWorker() {
-  ScheduleReminder.updateMany({ status: "sending" }, { $set: { status: "pending", retryAt: new Date() } }).catch((error) => console.error("Could not recover reminders:", error.message));
+  Promise.all([
+    ScheduleReminder.updateMany({ status: "sending" }, { $set: { status: "pending", retryAt: new Date() } }),
+    EventReminder.updateMany({ status: "sending" }, { $set: { status: "pending", retryAt: new Date() } }),
+  ]).catch((error) => console.error("Could not recover reminders:", error.message));
   const run = () => processDueReminders().catch((error) => console.error("Reminder processing failed:", error.message));
   run();
   return setInterval(run, 30_000);
 }
-module.exports = { processDueReminders, upcomingOccurrences, localToUtc, startScheduleReminderWorker };
+module.exports = { processDueReminders, processDueEventReminders, upcomingOccurrences, localToUtc, startScheduleReminderWorker };

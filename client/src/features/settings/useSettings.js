@@ -24,6 +24,7 @@ const emptyPasswords = { current: "", next: "", confirm: "" };
 const defaultPreferences = {
     examResult: { inApp: true, email: true },
     classReminder: { inApp: true, email: true },
+    eventReminder: { inApp: true, email: true },
     accountSecurity: { inApp: true, email: true },
 };
 const emptyFeedback = { type: "suggestion", subject: "", message: "" };

@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const notificationSchema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   dedupeKey: { type: String, required: true, maxlength: 240 },
-  type: { type: String, enum: ["exam-result", "class-reminder", "account-security"], required: true },
+  type: { type: String, enum: ["exam-result", "class-reminder", "event-reminder", "account-security"], required: true },
   title: { type: String, required: true, maxlength: 120 },
   message: { type: String, required: true, maxlength: 300 },
   href: { type: String, required: true, maxlength: 500 },

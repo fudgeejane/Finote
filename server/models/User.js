@@ -207,6 +207,7 @@ const userSchema = new mongoose.Schema(
       type: new mongoose.Schema({
         examResult: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
         classReminder: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
+        eventReminder: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
         accountSecurity: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
       }, { _id: false }),
       default: () => ({}),
