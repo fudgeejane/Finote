@@ -11,6 +11,7 @@ const Note = require("../models/Note");
 const StudyMaterial = require("../models/StudyMaterial");
 const StudyProgress = require("../models/StudyProgress");
 const LearningActivity = require("../models/LearningActivity");
+const { calculateStreak } = require("../controllers/LearningActivityController");
 const LearningActivityRoutes = require("../routes/LearningActivityRoutes");
 const NoteRoutes = require("../routes/NoteRoutes");
 const StudyMaterialRoutes = require("../routes/StudyMaterialRoutes");
@@ -78,18 +79,36 @@ test("summary deduplicates activity days and calculates the streak in the reques
   assert.equal(result.body.timezone, "Pacific/Kiritimati");
 });
 
-test("streak remains active for 24 hours after the latest qualifying activity", async () => {
+test("streak follows calendar days instead of a 24-hour activity timer", async () => {
   const occurredAt = new Date(Date.now() - 23 * 60 * 60 * 1000);
   await LearningActivity.create({ user: user._id, eventId: "recent", type: "note-created", reference: note._id, timezone: "UTC", occurredAt });
   const active = await request("/api/learning-activity?timezone=UTC", token);
   assert.equal(active.body.streak, 1);
-  assert.equal(new Date(active.body.streakExpiresAt).getTime(), occurredAt.getTime() + 24 * 60 * 60 * 1000);
+  assert.ok(new Date(active.body.streakExpiresAt).getTime() > Date.now());
 
   await LearningActivity.deleteMany({ user: user._id });
-  await LearningActivity.create({ user: user._id, eventId: "expired", type: "note-created", reference: note._id, timezone: "UTC", occurredAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+  await LearningActivity.create({ user: user._id, eventId: "expired", type: "note-created", reference: note._id, timezone: "UTC", occurredAt: new Date(Date.now() - 49 * 60 * 60 * 1000) });
   const expired = await request("/api/learning-activity?timezone=UTC", token);
   assert.equal(expired.body.streak, 0);
   assert.equal(expired.body.streakExpiresAt, null);
+});
+
+test("streak counts one active day and stays active through an unstudied day", () => {
+  const now = new Date("2026-01-08T12:00:00.000Z");
+  const yesterday = { occurredAt: new Date("2026-01-07T08:00:00.000Z") };
+  const result = calculateStreak([yesterday, { occurredAt: new Date("2026-01-07T20:00:00.000Z") }], "UTC", now);
+  assert.equal(result.streak, 1);
+  assert.equal(result.streakExpiresAt.toISOString(), "2026-01-09T00:00:00.000Z");
+
+  const missed = calculateStreak([{ occurredAt: new Date("2026-01-06T08:00:00.000Z") }], "UTC", now);
+  assert.equal(missed.streak, 0);
+  assert.equal(missed.streakExpiresAt, null);
+});
+
+test("streak reset time uses local midnight in the requested timezone", () => {
+  const result = calculateStreak([{ occurredAt: new Date("2026-01-07T18:00:00.000Z") }], "America/New_York", new Date("2026-01-08T16:00:00.000Z"));
+  assert.equal(result.streak, 1);
+  assert.equal(result.streakExpiresAt.toISOString(), "2026-01-09T05:00:00.000Z");
 });
 
 test("note creation and exam submission record server-authoritative progress", async () => {

@@ -3,9 +3,33 @@ const LearningActivity = require("../models/LearningActivity");
 const Note = require("../models/Note");
 const { validZone } = require("../utils/recordLearningActivity");
 const { recordLearningActivity } = require("../utils/recordLearningActivity");
+const { localDateTimeToUtc } = require("../utils/ZonedDateTime");
 
 const dayKey = (date, zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 const shiftDay = (key, offset) => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10); };
+
+function calculateStreak(events, zone, now = new Date()) {
+  const activeDates = new Set(events.map((item) => dayKey(item.occurredAt, zone)));
+  const today = dayKey(now, zone);
+  const streakEndDate = activeDates.has(today) ? today : shiftDay(today, -1);
+  let streak = 0;
+  let cursor = streakEndDate;
+
+  while (activeDates.has(cursor)) {
+    streak += 1;
+    cursor = shiftDay(cursor, -1);
+  }
+
+  if (!streak) return { streak: 0, streakExpiresAt: null };
+
+  // Keep the streak alive for the entire calendar day after the last active
+  // day. It can only reset at the following local midnight.
+  const resetDate = shiftDay(streakEndDate, 2);
+  return {
+    streak,
+    streakExpiresAt: localDateTimeToUtc(resetDate, "00:00", zone),
+  };
+}
 
 async function record(_req, res) {
   return res.status(410).json({ error: "Activity is recorded automatically when a learning action is successfully saved." });
@@ -41,21 +65,15 @@ async function summary(req, res) {
   const user = new mongoose.Types.ObjectId(req.user._id);
   const events = await LearningActivity.find({ user, type: { $in: ["note-created", "flashcards-completed", "mock-exam-submitted", "pomodoro-completed"] } })
     .sort({ occurredAt: -1 }).limit(10000).select("type reference title score session cardsReviewed gotIt reviewAgain durationMinutes timezone occurredAt").lean();
-  const activeDates = new Set(events.map((item) => dayKey(item.occurredAt, item.timezone || zone)));
-  const today = dayKey(new Date(), zone);
   const now = new Date();
-  let streak = 0;
-  let cursor = activeDates.has(today) ? today : shiftDay(today, -1);
-  while (activeDates.has(cursor)) { streak += 1; cursor = shiftDay(cursor, -1); }
-  const lastActivityAt = events[0]?.occurredAt;
-  const streakExpiresAt = lastActivityAt ? new Date(new Date(lastActivityAt).getTime() + 24 * 60 * 60 * 1000) : null;
-  if (!streakExpiresAt || now >= streakExpiresAt) streak = 0;
+  const today = dayKey(now, zone);
+  const { streak, streakExpiresAt } = calculateStreak(events, zone, now);
   const todayWeekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const start = shiftDay(today, -((todayWeekday + 6) % 7));
   const end = shiftDay(start, 6);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = shiftDay(start, i);
-    const todaysEvents = events.filter((item) => dayKey(item.occurredAt, item.timezone || zone) === date);
+    const todaysEvents = events.filter((item) => dayKey(item.occurredAt, zone) === date);
     const types = { "note-created": 0, "flashcards-completed": 0, "mock-exam-submitted": 0, "pomodoro-completed": 0 };
     todaysEvents.forEach((item) => { types[item.type] += 1; });
     const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(`${date}T12:00:00Z`));
@@ -86,4 +104,4 @@ async function summary(req, res) {
   ].sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt)).slice(0, 20);
   return res.json({ streak, streakExpiresAt: streak ? streakExpiresAt : null, days, timezone: zone, week: { start, end, label: "Monday through Sunday calendar week" }, exams: { total: exams.length, scored: scored.length, average, trend: scored.slice(-20).map(({ score, occurredAt }) => ({ score, date: occurredAt })), recent: recentAttempts }, flashcards: { sessions: sessions.length, cardsReviewed: sessions.reduce((sum, item) => sum + (item.cardsReviewed || 0), 0), gotIt: sessions.reduce((sum, item) => sum + (item.gotIt || 0), 0), reviewAgain: sessions.reduce((sum, item) => sum + (item.reviewAgain || 0), 0), recent: recentSessions }, recentActivity });
 }
-module.exports = { record, recordFocusSession, summary, dayKey };
+module.exports = { record, recordFocusSession, summary, dayKey, calculateStreak };

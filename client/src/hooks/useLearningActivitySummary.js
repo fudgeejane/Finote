@@ -22,7 +22,10 @@ export default function useLearningActivitySummary() {
     if (!summary?.streakExpiresAt || summary.streak === 0) return undefined;
     const expiresIn = new Date(summary.streakExpiresAt).getTime() - Date.now();
     const timeout = window.setTimeout(() => {
-      setSummary((current) => current ? { ...current, streak: 0 } : current);
+      // Re-read the summary at the calendar boundary. The user may have
+      // studied on the intervening day, so the streak must not be cleared
+      // from stale client state.
+      setRevision((value) => value + 1);
     }, Math.max(0, expiresIn));
     return () => window.clearTimeout(timeout);
   }, [summary]);
