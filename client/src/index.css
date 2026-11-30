@@ -27,10 +27,19 @@
 .finnie-markdown h1 { font-size: 1.05rem; }
 .finnie-markdown h2 { font-size: 0.98rem; }
 .finnie-markdown h3 { font-size: 0.92rem; }
+.finnie-markdown h4, .finnie-markdown h5, .finnie-markdown h6 { font-size: 0.88rem; font-weight: 600; line-height: 1.35; }
 .finnie-markdown ul, .finnie-markdown ol { padding-left: 1.35rem; }
 .finnie-markdown ul { list-style: disc; }
 .finnie-markdown ol { list-style: decimal; }
+.finnie-markdown ul ul { list-style: circle; }
+.finnie-markdown ul ul ul { list-style: square; }
+.finnie-markdown ol ol { list-style: lower-alpha; }
+.finnie-markdown ol ol ol { list-style: lower-roman; }
 .finnie-markdown li + li { margin-top: 0.2rem; }
+.finnie-markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
+.finnie-markdown th, .finnie-markdown td { min-width: 6rem; border: 1px solid rgba(148, 163, 184, 0.35); padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; }
+.finnie-markdown th { background: rgba(148, 163, 184, 0.12); font-weight: 600; white-space: nowrap; }
+.finnie-markdown u { text-decoration: underline; text-underline-offset: 2px; }
 .finnie-markdown blockquote { margin-left: 0.5rem; border-left: 2px solid #60a5fa; padding-left: 0.65rem; opacity: 0.85; }
 .finnie-markdown a { color: #2563eb; text-decoration: underline; }
 .finnie-typing { display: inline-flex; gap: 3px; align-items: center; }

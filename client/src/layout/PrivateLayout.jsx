@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Link,
   NavLink,
@@ -45,11 +46,11 @@ const navigation = [
   {
     label: "Study Tools",
     items: [
+      { label: "Focus Session", to: "/focus-session", icon: Timer },
       { label: "Flashcards", to: "/flashcards", icon: BookOpen },
-      { label: "Mock Exams", to: "/mock-exams", icon: ClipboardCheck },
       { label: "Recall Rush", to: "/recall-rush", icon: BrainCircuit },
       { label: "Matching Type", to: "/matching-type", icon: Puzzle },
-      { label: "Pomodoro", to: "/pomodoro", icon: Timer },
+      { label: "Mock Exams", to: "/mock-exams", icon: ClipboardCheck },
     ],
   },
 ];
@@ -148,6 +149,8 @@ export default function PrivateLayout() {
   const [searchError, setSearchError] = useState("");
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [searchAttempt, setSearchAttempt] = useState(0);
+  const [notificationsPosition, setNotificationsPosition] = useState(null);
+  const [profileMenuPosition, setProfileMenuPosition] = useState(null);
   const searchInputRef = useRef(null);
   const searchTriggerRef = useRef(null);
   const mobileSidebarTriggerRef = useRef(null);
@@ -157,7 +160,11 @@ export default function PrivateLayout() {
   const mainRef = useRef(null);
   const previousPathRef = useRef(location.pathname);
   const profileMenuRef = useRef(null);
+  const profileMenuTriggerRef = useRef(null);
+  const profileMenuPanelRef = useRef(null);
   const notificationsRef = useRef(null);
+  const notificationsTriggerRef = useRef(null);
+  const notificationsPanelRef = useRef(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNotificationClock(Date.now()), 30_000);
@@ -254,10 +261,16 @@ export default function PrivateLayout() {
 
   useEffect(() => {
     const closeMenusOnOutsideClick = (event) => {
-      if (!profileMenuRef.current?.contains(event.target)) {
+      if (
+        !profileMenuRef.current?.contains(event.target) &&
+        !profileMenuPanelRef.current?.contains(event.target)
+      ) {
         setProfileMenuOpen(false);
       }
-      if (!notificationsRef.current?.contains(event.target)) {
+      if (
+        !notificationsRef.current?.contains(event.target) &&
+        !notificationsPanelRef.current?.contains(event.target)
+      ) {
         setNotificationsOpen(false);
       }
     };
@@ -333,6 +346,72 @@ export default function PrivateLayout() {
     setSearchOpen(false);
     navigate(item.group.href(item));
   };
+
+  const updateNotificationsPosition = useCallback(() => {
+    const trigger = notificationsTriggerRef.current;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      setNotificationsPosition({
+        left: rect.right + 8,
+        bottom: Math.max(16, window.innerHeight - rect.bottom),
+        width: 320,
+      });
+    } else {
+      setNotificationsPosition({
+        left: 16,
+        right: 16,
+        bottom: Math.max(16, window.innerHeight - rect.top + 8),
+      });
+    }
+  }, []);
+
+  const updateProfileMenuPosition = useCallback(() => {
+    const trigger = profileMenuTriggerRef.current;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      setProfileMenuPosition({
+        left: rect.right + 8,
+        bottom: Math.max(16, window.innerHeight - rect.bottom),
+        width: 256,
+      });
+    } else {
+      setProfileMenuPosition({
+        left: 16,
+        right: 16,
+        bottom: Math.max(16, window.innerHeight - rect.top + 8),
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+
+    updateProfileMenuPosition();
+    window.addEventListener("resize", updateProfileMenuPosition);
+    window.addEventListener("scroll", updateProfileMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateProfileMenuPosition);
+      window.removeEventListener("scroll", updateProfileMenuPosition, true);
+    };
+  }, [profileMenuOpen, updateProfileMenuPosition]);
+
+  useEffect(() => {
+    if (!notificationsOpen) {
+      return undefined;
+    }
+
+    updateNotificationsPosition();
+    window.addEventListener("resize", updateNotificationsPosition);
+    window.addEventListener("scroll", updateNotificationsPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateNotificationsPosition);
+      window.removeEventListener("scroll", updateNotificationsPosition, true);
+    };
+  }, [notificationsOpen, updateNotificationsPosition]);
   const displayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
@@ -373,7 +452,7 @@ export default function PrivateLayout() {
         aria-modal={mobileSidebarOpen || undefined}
         className={`flex min-w-0 shrink-0 flex-col overflow-visible border-r ${styles.headerBg} ${styles.border} transition-[width,padding,transform] duration-300 ease-in-out motion-reduce:transition-none ${sidebarClassName}`}
       >
-        <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
+        <div className="mb-6 flex shrink-0 items-center justify-between gap-2">
           <Link to="/dashboard" aria-label="Finote dashboard" className="flex h-10 min-w-0 items-center justify-start gap-2">
             <img src={Logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
             <span className={`${mobileSidebarOpen ? "" : "hidden md:inline"} truncate text-lg font-medium italic text-blue-500`}>Finote</span>
@@ -412,7 +491,7 @@ export default function PrivateLayout() {
           }}
           aria-label="Search workspace"
           title="Search workspace"
-          className={`mb-4 flex min-h-11 w-full shrink-0 items-center justify-start gap-2 rounded-lg border px-3 text-sm ${styles.border} ${styles.secondaryBg} ${styles.sidebarMutedText} ${styles.sidebarTextHover} ${styles.themeTransition}`}
+          className={`mb-6 flex min-h-11 w-full shrink-0 items-center justify-start gap-2 rounded-lg border px-3 text-sm ${styles.border} ${styles.secondaryBg} ${styles.sidebarMutedText} ${styles.sidebarTextHover} ${styles.themeTransition}`}
         >
           <Search className="h-4 w-4 shrink-0" />
           <span className={`${mobileSidebarOpen ? "" : "sr-only md:not-sr-only"} min-w-0 flex-1 truncate text-left text-xs`}>
@@ -437,6 +516,7 @@ export default function PrivateLayout() {
           <div className={`mt-auto space-y-2 border-t pt-3 ${styles.border}`}>
             <div ref={notificationsRef} className="relative">
               <button
+                ref={notificationsTriggerRef}
                 type="button"
                 onClick={() => {
                   setNotificationsOpen((open) => { if (!open) loadNotifications(); return !open; });
@@ -452,12 +532,17 @@ export default function PrivateLayout() {
                 <span className={`${mobileSidebarOpen ? "" : "sr-only md:not-sr-only"}`}>Notifications</span>
                 {unreadCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </button>
-              {notificationsOpen && (
+              {notificationsOpen && createPortal(
                 <div
+                  ref={notificationsPanelRef}
                   id="notifications-panel"
                   role="dialog"
                   aria-label="Notifications"
-                  className={`absolute bottom-full left-0 z-50 mb-2 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl md:bottom-0 md:left-full md:mb-0 md:ml-2 md:w-80 ${styles.border} ${styles.secondaryBg}`}
+                  style={{
+                    zIndex: 10000,
+                    ...notificationsPosition,
+                  }}
+                  className={`fixed flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
                 >
                   <div className={`flex items-center justify-between border-b px-4 py-3 ${styles.border}`}>
                     <p className="font-semibold">Notifications</p>
@@ -468,15 +553,18 @@ export default function PrivateLayout() {
                       <span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-blue-500"}`} aria-hidden="true" /><span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className={`mt-0.5 block text-xs ${styles.sidebarMutedText}`}>{item.message}</span><time className={`mt-1 block text-[10px] ${styles.sidebarMutedText}`} dateTime={item.createdAt || item.occurredAt}>{formatNotificationTime(item.createdAt || item.occurredAt, notificationClock)}</time></span></span>
                     </button>)}
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
 
             <div ref={profileMenuRef} className="relative">
               <button
+                ref={profileMenuTriggerRef}
                 type="button"
                 onClick={() => {
                   setProfileMenuOpen((open) => !open);
+                  updateProfileMenuPosition();
                   setNotificationsOpen(false);
                 }}
                 aria-label={`Profile menu for ${displayName}`}
@@ -508,10 +596,15 @@ export default function PrivateLayout() {
                 </span>
               </button>
 
-              {profileMenuOpen && (
+              {profileMenuOpen && createPortal(
                 <div
+                  ref={profileMenuPanelRef}
                   id="profile-menu"
-                  className={`absolute bottom-full left-0 z-50 mb-2 max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border shadow-xl md:bottom-0 md:left-full md:mb-0 md:ml-2 md:w-64 ${styles.border} ${styles.secondaryBg} ${styles.sidebarText} ${styles.themeTransition}`}
+                  style={{
+                    zIndex: 10000,
+                    ...profileMenuPosition,
+                  }}
+                  className={`fixed max-h-[calc(100dvh-2rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border shadow-xl ${styles.border} ${styles.secondaryBg} ${styles.sidebarText} ${styles.themeTransition}`}
                 >
                   <div className="flex min-w-0 items-center gap-3 px-4 pt-4">
                     
@@ -588,7 +681,8 @@ export default function PrivateLayout() {
                     <LogOut className="h-4 w-4" />
                     Log out
                   </button>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
           </div>
@@ -669,7 +763,7 @@ export default function PrivateLayout() {
         ref={mainRef}
         tabIndex={-1}
         className={`min-h-dvh min-w-0 flex-1 ${styles.themeTransition}`}>
-        <div className={`sticky top-0 z-30 flex h-10 items-center px-4 ${sidebarCollapsed ? "md:flex" : "md:hidden"}`}>
+        <div className={`sticky top-0 z-30 -mb-2 flex h-14 items-center px-4 ${sidebarCollapsed ? "md:flex" : "md:hidden"}`}>
           <button
             ref={mobileSidebarTriggerRef}
             type="button"
@@ -681,7 +775,7 @@ export default function PrivateLayout() {
             aria-label="Open sidebar"
             aria-expanded={mobileSidebarOpen}
             aria-controls={mobileSidebarOpen ? "app-sidebar" : undefined}
-            className={`flex h-9 w-9 translate-y-2 items-center justify-center rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:hidden`}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:hidden`}
           >
             <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -697,13 +791,13 @@ export default function PrivateLayout() {
               title="Open sidebar"
               aria-controls="app-sidebar"
               aria-expanded="false"
-              className={`hidden h-9 w-9 translate-y-2 items-center justify-center rounded-lg border transition-colors md:flex ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
+              className={`hidden h-9 w-9 items-center justify-center border rounded-lg transition-colors md:flex ${styles.secondaryBg} ${styles.border} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
             >
               <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
         </div>
-        <div className="mx-auto w-full  p-4 sm:p-6 md:p-8">
+        <div className="mx-auto w-full  px-4 py-4 sm:px-6 md:px-8">
           <Outlet />
         </div>
       </main>

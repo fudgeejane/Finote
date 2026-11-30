@@ -1,17 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
 import { ArrowUp, X } from "lucide-react";
 import { useAuth } from "../../../auth/AuthContext";
 import Styling from "../../theme/Styling";
+import FinnieMarkdown from "./FinnieMarkdown";
 import FinnieIcon from "../../../../../public/Finnie.png";
-
-marked.setOptions({ breaks: true, gfm: true });
-
-function ResponseText({ text }) {
-  const html = DOMPurify.sanitize(marked.parse(text || ""));
-  return <div className="finnie-markdown" dangerouslySetInnerHTML={{ __html: html }} />;
-}
 
 export default function FinnieChat() {
   const styles = Styling();
@@ -148,12 +140,12 @@ export default function FinnieChat() {
             )}
             {messages.map((item, index) => (
               <div key={`${item.role}-${index}`} className={`flex min-w-0 ${item.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`min-w-0 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${item.role === "user" ? "max-w-[90%] rounded-br-md bg-blue-600 text-white shadow-sm" : `max-w-full rounded-bl-md border ${styles.border} ${styles.primaryBg} ${styles.primaryText} shadow-sm`}`}>
-                  {item.role === "assistant" ? <ResponseText text={item.content} /> : <p className="whitespace-pre-wrap break-words">{item.content}</p>}
+                <div className={`min-w-0 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${item.role === "user" ? "max-w-[90%] rounded-br-md bg-blue-600 text-white shadow-sm" : `max-w-full rounded-bl-md border ${styles.border} ${styles.headerBg} ${styles.primaryText} shadow-sm`}`}>
+                  {item.role === "assistant" ? <FinnieMarkdown text={item.content} /> : <p className="whitespace-pre-wrap break-words">{item.content}</p>}
                 </div>
               </div>
             ))}
-            {loading && <div className={`flex items-center gap-2 text-sm ${styles.secondaryText}`} role="status"><span className="finnie-typing"><i /><i /><i /></span></div>}
+            {loading && <div className={`flex items-center gap-2 text-sm ${styles.secondaryText}`} role="status" aria-label="Finnie is thinking"><span className="finnie-typing" aria-hidden="true"><i /><i /><i /></span><span>Finnie is thinking...</span></div>}
             {error && <div role="alert" className={`rounded-lg border p-3 text-sm ${styles.border} bg-red-500/10 text-red-700 dark:text-red-300`}>{error}</div>}
           </div>
 

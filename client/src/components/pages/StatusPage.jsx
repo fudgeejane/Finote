@@ -53,8 +53,8 @@ export default function StatusPage({ type = "error", title, description, action,
   const isUnauthorized = type === "unauthorized";
   const showBack = !onAction && (type === "forbidden" || type === "notFound" || type === "error");
 
-  const primaryClass = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-transform active:scale-[0.98] sm:w-auto ${styles.buttonBlue} ${focusRing}`;
-  const secondaryClass = `inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gray-500/30 px-5 py-3 text-sm font-medium transition-colors hover:bg-gray-500/10 sm:w-auto ${focusRing}`;
+  const primaryClass = `px-4 py-2 rounded-xl text-sm ${styles.buttonPrimary}`;
+  const secondaryClass = `px-4 py-2 rounded-xl text-sm${styles.buttonFrost}`;
 
   return (
     <main

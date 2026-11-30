@@ -23,7 +23,7 @@ import SchedulePage from "./pages/app/SchedulePage";
 import { PublicOnly, RequireUser } from "./auth/RouteGuards";
 import CompleteProfilePage from "./pages/app/CompleteProfilePage";
 import StatusPage from "./components/pages/StatusPage";
-import PomodoroPage from "./pages/app/PomodoroPage";
+import FocusSessionPage from "./pages/app/FocusSessionPage";
 import FinniePage from "./pages/app/FinniePage";
 
 function LegacyStudyToolsRedirect() {
@@ -63,7 +63,8 @@ const router = createBrowserRouter([
           { path: "recall-rush/:materialId", element: <RecallRushPage /> },
           { path: "matching-type", element: <MatchingTypePage /> },
           { path: "matching-type/:materialId", element: <MatchingTypePage /> },
-          { path: "pomodoro", element: <PomodoroPage /> },
+          { path: "focus-session", element: <FocusSessionPage /> },
+          { path: "pomodoro", element: <Navigate to="/focus-session" replace /> },
           { path: "finnie", element: <FinniePage /> },
           { path: "ai-chat", element: <Navigate to="/finnie" replace /> },
           { path: "flashcards", element: <FlashcardsPage /> },

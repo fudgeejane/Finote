@@ -3,7 +3,11 @@ const mongoose = require("mongoose");
 const messageSchema = new mongoose.Schema({
   role: { type: String, enum: ["user", "assistant"], required: true },
   content: { type: String, required: true, maxlength: 6000 },
-  sources: [{ note: { type: mongoose.Schema.Types.ObjectId, ref: "Note" }, title: { type: String, maxlength: 120 } }],
+  sources: [{
+    note: { type: mongoose.Schema.Types.ObjectId, ref: "Note" },
+    notebook: { type: String, maxlength: 120 },
+    title: { type: String, maxlength: 120 },
+  }],
   createdAt: { type: Date, default: Date.now },
 }, { _id: true });
 

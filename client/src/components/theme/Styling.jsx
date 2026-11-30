@@ -50,6 +50,19 @@ export default function Styling() {
     // Backgrounds (dark: secondary sits lighter than primary, like white on #FAFAFA in light)
     primaryBg: darkMode ? 'bg-[#171717]' : 'bg-[#FAFAFA]',
     secondaryBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
+    finniePageBg: darkMode ? 'bg-[#161616]' : 'bg-[#F5F6F8]',
+    finniePanelBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-white',
+    finnieSidebarBg: darkMode ? 'bg-[#181818]' : 'bg-[#F8F9FB]',
+    finnieBorder: darkMode ? 'border-[#303030]' : 'border-[#E4E6EB]',
+    finnieHover: darkMode ? 'hover:bg-[#272727]' : 'hover:bg-[#EEF0F4]',
+    finnieMutedText: darkMode ? 'text-[#A4A4A4]' : 'text-[#6B7280]',
+    finnieAccent: 'bg-[#1D4FF0] hover:bg-[#1643D3]',
+    finnieUserMessageBg: darkMode ? 'bg-[#242F53]' : 'bg-[#E9EFFF]',
+    finnieSelected: darkMode ? 'bg-[#242424]' : 'bg-[#EEF0F4]',
+    finnieSuggestionIcon: darkMode
+      ? 'border-blue-500/25 bg-blue-500/10 text-blue-300'
+      : 'border-blue-600/20 bg-blue-600/10 text-blue-700',
+    finniePlaceholder: darkMode ? 'placeholder:text-[#A4A4A4]' : 'placeholder:text-[#6B7280]',
 
     pageHeaderText: 'font-serif text-2xl font-semibold sm:text-3xl md:text-4xl',
     pageSubheadText: `mt-2 max-w-2xl text-base ${secondaryText}`,

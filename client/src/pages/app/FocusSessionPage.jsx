@@ -18,7 +18,7 @@ function plainText(html) {
         .trim();
 }
 
-export default function PomodoroPage() {
+export default function FocusSessionPage() {
     const styles = Styling();
     const { apiRequest } = useAuth();
     const [notes, setNotes] = useState([]);
@@ -81,7 +81,7 @@ export default function PomodoroPage() {
     useEffect(() => {
         if (!completed || completionSaved.current || !selectedNoteId) return;
         completionSaved.current = true;
-        apiRequest("/learning-activity/pomodoro-completed", {
+        apiRequest("/learning-activity/focus-session-completed", {
             method: "POST",
             body: JSON.stringify({
                 noteId: selectedNoteId,
@@ -123,7 +123,7 @@ export default function PomodoroPage() {
     return (
         <div className={`mx-auto w-full max-w-5xl space-y-6 ${styles.primaryText}`}>
             <header>
-                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">Pomodoro study</h1>
+                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">Focus session</h1>
                 <p className={`mt-2 max-w-2xl text-sm ${styles.secondaryText}`}>Choose a note or generated study guide, set a focus duration, and keep your study session on track.</p>
             </header>
 
@@ -150,7 +150,7 @@ export default function PomodoroPage() {
                             </article>}
                 </section>
 
-                <section className={`flex flex-col items-center justify-center rounded-2xl border p-6 text-center ${styles.border} ${styles.secondaryBg}`} aria-label="Pomodoro timer">
+                <section className={`flex flex-col items-center justify-center rounded-2xl border p-6 text-center ${styles.border} ${styles.secondaryBg}`} aria-label="Focus session timer">
                     <label className={`text-sm font-medium ${styles.secondaryText}`}>Focus duration in minutes
                         <input type="number" min="1" max="120" value={duration} disabled={running || completed} onChange={(event) => setSessionDuration(event.target.value)} className={`mt-2 block w-24 rounded-lg border px-3 py-2 text-center ${styles.studyInput}`} />
                     </label>

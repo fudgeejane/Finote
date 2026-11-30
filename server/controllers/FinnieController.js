@@ -6,8 +6,34 @@ function readMessage(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function readConversationTitle(value) {
+  if (typeof value !== "string") return "";
+  const title = value.trim();
+  return title.length > 0 && title.length <= 120 ? title : "";
+}
+
+function makeConversationTitle(message) {
+  const fillerWords = new Set([
+    "about", "after", "again", "also", "and", "are", "can", "could", "does",
+    "for", "from", "how", "into", "just", "like", "please", "that", "the",
+    "their", "them", "then", "there", "these", "this", "through", "what",
+    "when", "where", "which", "who", "with", "would", "your", "you",
+    "a", "an", "in", "is", "it", "me", "my", "of", "on", "to",
+  ]);
+  const words = message.match(/[\p{L}\p{N}]+/gu) || [];
+  const keywords = words.filter((word) => !fillerWords.has(word.toLowerCase())).slice(0, 4);
+  return (keywords.length ? keywords : words.slice(0, 4))
+    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 function conversationMessage(message, sources = []) {
-  return { role: message.role, content: message.content, sources: message.sources || sources, createdAt: message.createdAt };
+  return {
+    role: message.role,
+    content: message.content,
+    sources: message.sources?.length ? message.sources : sources,
+    createdAt: message.createdAt,
+  };
 }
 
 async function listConversations(req, res) {
@@ -29,13 +55,13 @@ async function createConversation(req, res) {
   if (!message || message.length > 2000) return res.status(400).json({ error: "Enter a message between 1 and 2,000 characters." });
   try {
     const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history: [], context });
+    const response = await answer({ message, history: [], context, studentName: req.user.firstName });
     const conversation = await Conversation.create({
       user: req.user._id,
-      title: message.replace(/\s+/g, " ").slice(0, 120),
+      title: makeConversationTitle(message).slice(0, 120),
       messages: [
         { role: "user", content: message },
-        { role: "assistant", content: response, sources: context.map(({ noteId, title }) => ({ note: noteId, title })) },
+        { role: "assistant", content: response, sources: context.map(({ noteId, notebook, title }) => ({ note: noteId, notebook, title })) },
       ],
     });
     return res.status(201).json({ conversation: {
@@ -70,12 +96,12 @@ async function sendConversationMessage(req, res) {
   if (!conversation) return res.status(404).json({ error: "Conversation not found." });
   if (conversation.messages.length >= 200) return res.status(409).json({ error: "This conversation reached its message limit. Start a new conversation." });
   try {
-    const history = conversation.messages.slice(-12).map(({ role, content }) => ({ role, content }));
+    const history = conversation.messages.map(({ role, content }) => ({ role, content }));
     const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history, context });
+    const response = await answer({ message, history, context, studentName: req.user.firstName });
     conversation.messages.push(
       { role: "user", content: message },
-      { role: "assistant", content: response, sources: context.map(({ noteId, title }) => ({ note: noteId, title })) },
+      { role: "assistant", content: response, sources: context.map(({ noteId, notebook, title }) => ({ note: noteId, notebook, title })) },
     );
     await conversation.save();
     return res.status(201).json({ messages: conversation.messages.slice(-2).map(conversationMessage) });
@@ -102,7 +128,7 @@ async function chat(req, res) {
 
   try {
     const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history, context });
+    const response = await answer({ message, history, context, studentName: req.user.firstName });
     return res.json({ response });
   } catch (error) {
     console.error("Finnie request failed:", error.message);
@@ -134,4 +160,42 @@ async function chat(req, res) {
   }
 }
 
-module.exports = { chat, listConversations, createConversation, getConversation, sendConversationMessage };
+async function deleteConversation(req, res) {
+  if (!mongoose.isValidObjectId(req.params.conversationId)) return res.status(400).json({ error: "Conversation ID is invalid." });
+  const result = await Conversation.deleteOne({ _id: req.params.conversationId, user: req.user._id });
+  if (!result.deletedCount) return res.status(404).json({ error: "Conversation not found." });
+  return res.status(204).end();
+}
+
+async function renameConversation(req, res) {
+  if (!mongoose.isValidObjectId(req.params.conversationId)) return res.status(400).json({ error: "Conversation ID is invalid." });
+  const title = readConversationTitle(req.body?.title);
+  if (!title) return res.status(400).json({ error: "Chat name must be between 1 and 120 characters." });
+
+  const conversation = await Conversation.findOneAndUpdate(
+    { _id: req.params.conversationId, user: req.user._id },
+    { $set: { title } },
+    { new: true, runValidators: true }
+  ).select("_id title updatedAt");
+  if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+
+  return res.json({
+    conversation: {
+      id: String(conversation._id),
+      title: conversation.title,
+      updatedAt: conversation.updatedAt,
+    },
+  });
+}
+
+module.exports = {
+  chat,
+  listConversations,
+  createConversation,
+  getConversation,
+  sendConversationMessage,
+  deleteConversation,
+  renameConversation,
+  makeConversationTitle,
+  readConversationTitle,
+};

@@ -11,7 +11,7 @@ async function record(_req, res) {
   return res.status(410).json({ error: "Activity is recorded automatically when a learning action is successfully saved." });
 }
 
-async function recordPomodoro(req, res) {
+async function recordFocusSession(req, res) {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
   const allowed = ["noteId", "sessionId", "durationMinutes", "timezone"];
   if (Object.keys(body).some((key) => !allowed.includes(key)) ||
@@ -19,7 +19,7 @@ async function recordPomodoro(req, res) {
       typeof body.sessionId !== "string" || !/^[\w-]{1,100}$/.test(body.sessionId) ||
       !Number.isInteger(body.durationMinutes) || body.durationMinutes < 1 || body.durationMinutes > 120 ||
       !validZone(body.timezone)) {
-    return res.status(400).json({ error: "Completed Pomodoro session is invalid." });
+    return res.status(400).json({ error: "Completed focus session is invalid." });
   }
   const note = await Note.findOne({ _id: body.noteId, user: req.user._id }).select("_id title").lean();
   if (!note) return res.status(404).json({ error: "Note not found." });
@@ -78,7 +78,7 @@ async function summary(req, res) {
   const recentActivity = [
     ...recentAttempts.map((item) => ({ type: "mock-exam-submitted", title: item.title, occurredAt: item.completedAt, detail: item.score == null ? "Ungraded exam submission" : `Scored ${item.score}%`, score: item.score, href: item.reviewable ? `/mock-exams/${encodeURIComponent(item.materialId)}` : null })),
     ...recentSessions.map((item) => ({ type: "flashcards-completed", title: item.title, occurredAt: item.completedAt, detail: `${item.cardsReviewed} cards · ${item.gotIt} got it · ${item.reviewAgain} review again`, href: titles.has(item.materialId) ? `/flashcards/${encodeURIComponent(item.materialId)}` : null })),
-    ...events.filter((item) => item.type === "pomodoro-completed").slice(0, 20).map((item) => ({ type: "pomodoro-completed", title: item.title || "Pomodoro session", occurredAt: item.occurredAt, detail: `${item.durationMinutes || 0} focused minutes`, href: null })),
+    ...events.filter((item) => item.type === "pomodoro-completed").slice(0, 20).map((item) => ({ type: "pomodoro-completed", title: item.title || "Focus session", occurredAt: item.occurredAt, detail: `${item.durationMinutes || 0} focused minutes`, href: null })),
     ...notes.map((item) => {
       const note = notesById.get(String(item.reference));
       return { type: "note-created", title: note?.title || item.title || "Deleted note", occurredAt: item.occurredAt, detail: "Note created", href: note ? `/notes?notebookId=${encodeURIComponent(String(note.notebook))}` : null };
@@ -86,4 +86,4 @@ async function summary(req, res) {
   ].sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt)).slice(0, 20);
   return res.json({ streak, streakExpiresAt: streak ? streakExpiresAt : null, days, timezone: zone, week: { start, end, label: "Monday through Sunday calendar week" }, exams: { total: exams.length, scored: scored.length, average, trend: scored.slice(-20).map(({ score, occurredAt }) => ({ score, date: occurredAt })), recent: recentAttempts }, flashcards: { sessions: sessions.length, cardsReviewed: sessions.reduce((sum, item) => sum + (item.cardsReviewed || 0), 0), gotIt: sessions.reduce((sum, item) => sum + (item.gotIt || 0), 0), reviewAgain: sessions.reduce((sum, item) => sum + (item.reviewAgain || 0), 0), recent: recentSessions }, recentActivity });
 }
-module.exports = { record, recordPomodoro, summary, dayKey };
+module.exports = { record, recordFocusSession, summary, dayKey };

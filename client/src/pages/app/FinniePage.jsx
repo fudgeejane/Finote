@@ -1,73 +1,136 @@
-import { useEffect, useRef, useState } from "react";
-import { MessageCircle, Plus, Send } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Menu, X } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import Styling from "../../components/theme/Styling";
+import FinnieComposer from "../../components/utils/finnie/FinnieComposer";
+import FinnieDeleteDialog from "../../components/utils/finnie/FinnieDeleteDialog";
+import FinnieMessages from "../../components/utils/finnie/FinnieMessages";
+import FinnieRenameDialog from "../../components/utils/finnie/FinnieRenameDialog";
+import FinnieSkeleton from "../../components/utils/finnie/FinnieSkeleton";
+import FinnieSidebar from "../../components/utils/finnie/FinnieSidebar";
+import FinnieWelcome from "../../components/utils/finnie/FinnieWelcome";
 
 export default function FinniePage() {
     const styles = Styling();
     const { apiRequest } = useAuth();
+    const [initialLoading, setInitialLoading] = useState(true);
     const [conversations, setConversations] = useState([]);
     const [conversationId, setConversationId] = useState("");
     const [messages, setMessages] = useState([]);
     const [draft, setDraft] = useState("");
-    const [loading, setLoading] = useState(true);
+    const [loadingHistory, setLoadingHistory] = useState(true);
+    const [loadingConversation, setLoadingConversation] = useState(false);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [openMenuId, setOpenMenuId] = useState("");
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [renameTarget, setRenameTarget] = useState(null);
+    const [renameTitle, setRenameTitle] = useState("");
+    const [renaming, setRenaming] = useState(false);
+    const [renameError, setRenameError] = useState("");
     const bottomRef = useRef(null);
+    const textareaRef = useRef(null);
+    const menuRef = useRef(null);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setInitialLoading(false), 2000);
+        return () => window.clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         let active = true;
         apiRequest("/finnie/conversations")
-            .then(({ conversations: saved }) => {
+            .then(({ conversations: saved = [] }) => {
                 if (!active) return;
-                const items = saved || [];
-                setConversations(items);
-                if (items.length) {
-                    setLoading(true);
-                    setConversationId(items[0].id);
-                } else {
-                    setLoading(false);
-                }
+                setConversations(saved);
+                setLoadingHistory(false);
             })
             .catch((requestError) => {
                 if (!active) return;
-                setError(requestError.message);
-                setLoading(false);
+                setError(requestError.message || "Your chat history could not be loaded.");
+                setLoadingHistory(false);
             });
         return () => { active = false; };
     }, [apiRequest]);
 
     useEffect(() => {
-        if (!conversationId) {
-            return undefined;
-        }
+        if (!conversationId) return undefined;
         let active = true;
         apiRequest(`/finnie/conversations/${encodeURIComponent(conversationId)}`)
-            .then(({ conversation }) => { if (active) setMessages(conversation.messages || []); })
-            .catch((requestError) => { if (active) setError(requestError.message); })
-            .finally(() => { if (active) setLoading(false); });
+            .then(({ conversation }) => {
+                if (!active) return;
+                setMessages(conversation.messages || []);
+                setError("");
+            })
+            .catch((requestError) => {
+                if (!active) return;
+                setError(requestError.message || "This conversation could not be opened.");
+                setMessages([]);
+            })
+            .finally(() => {
+                if (active) setLoadingConversation(false);
+            });
         return () => { active = false; };
     }, [apiRequest, conversationId]);
 
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+        bottomRef.current?.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+            block: "end",
+        });
     }, [messages, sending]);
 
-    const newConversation = () => {
+    useEffect(() => {
+        if (!openMenuId) return undefined;
+        const closeOnOutsideClick = (event) => {
+            if (!menuRef.current?.contains(event.target)) setOpenMenuId("");
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === "Escape") setOpenMenuId("");
+        };
+        document.addEventListener("pointerdown", closeOnOutsideClick);
+        document.addEventListener("keydown", closeOnEscape);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsideClick);
+            document.removeEventListener("keydown", closeOnEscape);
+        };
+    }, [openMenuId]);
+
+    const startNewChat = useCallback(() => {
         setConversationId("");
         setMessages([]);
         setDraft("");
         setError("");
-        setLoading(false);
+        setLoadingConversation(false);
+        setDrawerOpen(false);
+        textareaRef.current?.focus();
+    }, []);
+
+    const openConversation = (item) => {
+        setError("");
+        setOpenMenuId("");
+        setDrawerOpen(false);
+        if (item.id === conversationId) return;
+        setMessages([]);
+        setLoadingConversation(true);
+        setConversationId(item.id);
     };
 
-    const send = async (event) => {
-        event.preventDefault();
-        const message = draft.trim();
+    const sendMessage = async (event, suggestedMessage) => {
+        event?.preventDefault();
+        const message = (suggestedMessage || draft).trim();
         if (!message || sending) return;
         setDraft("");
+        setMessages((items) => [...items, {
+            role: "user",
+            content: message,
+            createdAt: new Date().toISOString(),
+        }]);
         setSending(true);
         setError("");
+
         try {
             if (!conversationId) {
                 const { conversation } = await apiRequest("/finnie/conversations", {
@@ -76,59 +139,214 @@ export default function FinniePage() {
                 });
                 setConversationId(conversation.id);
                 setMessages(conversation.messages || []);
-                setConversations((current) => [{ id: conversation.id, title: conversation.title, updatedAt: conversation.updatedAt, lastMessage: message }, ...current]);
+                setConversations((items) => [
+                    {
+                        id: conversation.id,
+                        title: conversation.title,
+                        updatedAt: conversation.updatedAt,
+                        lastMessage: message,
+                    },
+                    ...items,
+                ]);
             } else {
-                const { messages: added } = await apiRequest(`/finnie/conversations/${encodeURIComponent(conversationId)}/messages`, {
-                    method: "POST",
-                    body: JSON.stringify({ message }),
-                });
-                setMessages((current) => [...current, ...added]);
-                setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, updatedAt: new Date().toISOString(), lastMessage: message } : item).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+                const { messages: added } = await apiRequest(
+                    `/finnie/conversations/${encodeURIComponent(conversationId)}/messages`,
+                    { method: "POST", body: JSON.stringify({ message }) }
+                );
+                setMessages((items) => [
+                    ...items,
+                    ...added.filter((item) => item.role === "assistant"),
+                ]);
+                setConversations((items) => items.map((item) => (
+                    item.id === conversationId
+                        ? { ...item, updatedAt: new Date().toISOString(), lastMessage: message }
+                        : item
+                )).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
             }
         } catch (requestError) {
             setDraft(message);
             setError(requestError.message || "Finnie could not respond. Please try again.");
+            textareaRef.current?.focus();
         } finally {
             setSending(false);
         }
     };
 
+    const deleteConversation = async () => {
+        if (!deleteTarget || deleting) return;
+        setDeleting(true);
+        setError("");
+
+        try {
+            await apiRequest(`/finnie/conversations/${encodeURIComponent(deleteTarget.id)}`, { method: "DELETE" });
+            setConversations((items) => items.filter((item) => item.id !== deleteTarget.id));
+            if (conversationId === deleteTarget.id) {
+                setConversationId("");
+                setMessages([]);
+                setDraft("");
+                setLoadingConversation(false);
+            }
+            setDeleteTarget(null);
+        } catch (requestError) {
+            setError(requestError.message || "This conversation could not be deleted.");
+            setDeleteTarget(null);
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    const openRenameDialog = (chat) => {
+        setOpenMenuId("");
+        setRenameTarget(chat);
+        setRenameTitle(chat.title);
+        setRenameError("");
+    };
+
+    const saveConversationName = async (event) => {
+        event.preventDefault();
+        const title = renameTitle.trim();
+        if (!renameTarget || renaming || !title) return;
+
+        setRenaming(true);
+        setRenameError("");
+        try {
+            const { conversation } = await apiRequest(
+                `/finnie/conversations/${encodeURIComponent(renameTarget.id)}`,
+                { method: "PATCH", body: JSON.stringify({ title }) }
+            );
+            setConversations((items) => items.map((item) => (
+                item.id === renameTarget.id
+                    ? { ...item, title: conversation.title, updatedAt: conversation.updatedAt }
+                    : item
+            )));
+            setRenameTarget(null);
+        } catch (requestError) {
+            setRenameError(requestError.message || "This chat could not be renamed. Please try again.");
+        } finally {
+            setRenaming(false);
+        }
+    };
+
+    const resizeTextarea = (event) => {
+        setDraft(event.target.value);
+        event.target.style.height = "auto";
+        event.target.style.height = `${Math.min(event.target.scrollHeight, 192)}px`;
+    };
+
+    const handleComposerKeyDown = (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+        }
+    };
+
+    const toggleChatMenu = (event, itemId) => {
+        event.stopPropagation();
+        setOpenMenuId((openId) => openId === itemId ? "" : itemId);
+    };
+
+    const hasConversation = Boolean(conversationId || messages.length);
+    const iconButtonClass = `h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.finnieMutedText} ${styles.finnieHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400`;
+    const emptyState = !hasConversation && !loadingConversation
+        ? <FinnieWelcome sending={sending} onSuggest={(prompt) => sendMessage(null, prompt)} styles={styles} />
+        : null;
+
+    if (initialLoading) {
+        return <FinnieSkeleton styles={styles} />;
+    }
+
     return (
-        <div className={`mx-auto flex h-[calc(100dvh-150px)] min-h-[520px] w-full max-w-7xl flex-col gap-4 ${styles.primaryText}`}>
-            <header>
-                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">Finnie</h1>
-                <p className={`mt-1 text-sm ${styles.secondaryText}`}>Ask about your saved notes. Finnie retrieves relevant passages and tells you when your notes don’t contain an answer.</p>
-            </header>
-            <div className={`grid min-h-0 flex-1 overflow-hidden rounded-2xl border ${styles.border} ${styles.secondaryBg} md:grid-cols-[16rem_minmax(0,1fr)]`}>
-                <aside className={`flex min-h-0 flex-col border-b md:border-b-0 md:border-r ${styles.border}`} aria-label="Past conversations">
-                    <button type="button" onClick={newConversation} className={`m-3 inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm ${styles.buttonPrimary}`}><Plus className="h-4 w-4" />New chat</button>
-                    <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-                        {conversations.map((item) => <button key={item.id} type="button" onClick={() => { setError(""); if (item.id !== conversationId) setLoading(true); setConversationId(item.id); }} aria-current={conversationId === item.id ? "true" : undefined} className={`w-full rounded-lg p-3 text-left ${conversationId === item.id ? styles.studySelected : styles.secondaryBgHover}`}>
-                            <span className="block truncate text-sm font-medium">{item.title}</span>
-                            <span className={`mt-1 block truncate text-xs ${styles.tertiaryText}`}>{item.lastMessage}</span>
-                        </button>)}
-                        {!loading && !conversations.length && <p className={`px-3 py-5 text-center text-xs ${styles.secondaryText}`}>Your conversations will appear here.</p>}
+        <div className={`mx-auto flex h-[calc(100dvh-5.5rem)] min-h-0 w-full max-w-7xl flex-col sm:h-[calc(100dvh-6.5rem)] md:h-[calc(100dvh-8rem)] ${styles.primaryText} ${styles.finniePageBg}`}>
+            <div className={`relative grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-2xl border ${styles.finnieBorder} ${styles.finniePanelBg} max-[1023px]:flex`}>
+                <FinnieSidebar
+                    conversations={conversations}
+                    conversationId={conversationId}
+                    loadingHistory={loadingHistory}
+                    drawerOpen={drawerOpen}
+                    openMenuId={openMenuId}
+                    menuRef={menuRef}
+                    iconButtonClass={iconButtonClass}
+                    styles={styles}
+                    onNewChat={startNewChat}
+                    onOpenConversation={openConversation}
+                    onToggleMenu={toggleChatMenu}
+                    onRenameChat={openRenameDialog}
+                    onDeleteChat={(item) => {
+                        setOpenMenuId("");
+                        setDeleteTarget(item);
+                    }}
+                    onCloseDrawer={() => setDrawerOpen(false)}
+                />
+
+                <section className="flex min-h-0 min-w-0 flex-col max-[1023px]:flex-1" aria-label="Finnie conversation">
+                    <div className={`flex min-h-14 items-center gap-2 border-b px-5 ${styles.border} ${styles.secondaryBg} max-[1023px]:min-h-12 max-[1023px]:px-2.5`}>
+                        <button
+                            type="button"
+                            className={`${iconButtonClass} hidden max-[1023px]:flex`}
+                            aria-label="Open previous chats"
+                            aria-expanded={drawerOpen}
+                            onClick={() => setDrawerOpen(true)}
+                        >
+                            <Menu size={19} aria-hidden="true" />
+                        </button>
+                        <span className="truncate text-xs font-semibold">
+                            {hasConversation ? (conversations.find((item) => item.id === conversationId)?.title || "Your conversation") : "Select a conversation"}
+                        </span>
+                        {drawerOpen && (
+                            <button
+                                type="button"
+                                className={`ml-auto inline-flex ${iconButtonClass}`}
+                                aria-label="Close previous chats"
+                                onClick={() => setDrawerOpen(false)}
+                            >
+                                <X size={17} aria-hidden="true" />
+                            </button>
+                        )}
                     </div>
-                </aside>
-                <section className="flex min-h-0 min-w-0 flex-col" aria-label="Chat conversation">
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite">
-                        {!messages.length && !loading && <div className={`flex h-full flex-col items-center justify-center text-center ${styles.secondaryText}`}><MessageCircle className="h-9 w-9" /><p className={`mt-3 font-medium ${styles.primaryText}`}>What are you studying?</p><p className="mt-1 max-w-sm text-sm">Ask Finnie a question about the notes in your notebooks.</p></div>}
-                        {loading && <p role="status" className={`text-center text-sm ${styles.secondaryText}`}>Loading conversation…</p>}
-                        {messages.map((message, index) => <article key={`${message.createdAt || index}-${index}`} className={`max-w-[90%] rounded-2xl p-3 sm:max-w-[80%] ${message.role === "user" ? `ml-auto ${styles.blueBg2}` : `mr-auto border ${styles.border}`}`}>
-                            <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>
-                            {message.sources?.length > 0 && <p className={`mt-2 border-t pt-2 text-xs ${styles.tertiaryText} ${styles.border}`}>Sources: {[...new Set(message.sources.map((source) => source.title))].join(", ")}</p>}
-                        </article>)}
-                        {sending && <p role="status" className={`text-sm ${styles.secondaryText}`}>Finnie is searching your notes…</p>}
-                        <div ref={bottomRef} />
-                    </div>
-                    {error && <p role="alert" className="mx-4 mb-2 rounded-lg border border-red-400/50 bg-red-500/10 px-3 py-2 text-sm text-red-700">{error}</p>}
-                    <form onSubmit={send} className={`flex items-end gap-2 border-t p-3 sm:p-4 ${styles.border}`}>
-                        <label className="sr-only" htmlFor="study-chat-message">Ask Finnie</label>
-                        <textarea id="study-chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={2000} rows={2} placeholder="Ask a question about your notes…" className={`min-h-12 flex-1 resize-y rounded-xl border px-3 py-2 text-sm ${styles.studyInput}`} />
-                        <button type="submit" disabled={!draft.trim() || sending} aria-label="Send message" className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 ${styles.buttonPrimary} disabled:opacity-50`}><Send className="h-4 w-4" /><span className="hidden sm:inline">Send</span></button>
-                    </form>
+
+                    <FinnieMessages
+                        messages={messages}
+                        loadingConversation={loadingConversation}
+                        sending={sending}
+                        error={error}
+                        bottomRef={bottomRef}
+                        styles={styles}
+                        emptyContent={emptyState}
+                    />
+                    <FinnieComposer
+                        draft={draft}
+                        sending={sending}
+                        loadingConversation={loadingConversation}
+                        textareaRef={textareaRef}
+                        onDraftChange={resizeTextarea}
+                        onKeyDown={handleComposerKeyDown}
+                        onSubmit={(event) => sendMessage(event)}
+                        styles={styles}
+                    />
                 </section>
             </div>
+
+            <FinnieDeleteDialog
+                chat={deleteTarget}
+                deleting={deleting}
+                onCancel={() => setDeleteTarget(null)}
+                onConfirm={deleteConversation}
+                styles={styles}
+            />
+            <FinnieRenameDialog
+                chat={renameTarget}
+                title={renameTitle}
+                renaming={renaming}
+                error={renameError}
+                onTitleChange={setRenameTitle}
+                onCancel={() => {
+                    if (renaming) return;
+                    setRenameTarget(null);
+                    setRenameError("");
+                }}
+                onConfirm={saveConversationName}
+                styles={styles}
+            />
         </div>
     );
 }
