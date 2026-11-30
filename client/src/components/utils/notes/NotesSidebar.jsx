@@ -1,4 +1,6 @@
-import { BookOpen, BadgePlus, ClipboardList, Search, X } from "lucide-react";
+import { BadgePlus, FileUp, MoreVertical, Search, Sparkles, X, Trash2, Download } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { textFromHtml } from "./noteEditorUtils";
 
 export default function NotesSidebar({
@@ -10,11 +12,73 @@ export default function NotesSidebar({
     query,
     setQuery,
     createNote,
-    onStudy,
+    onImport,
+    onInsights,
+    importDisabled,
+    insightsDisabled,
+    importingDocument,
+    insightsLoading,
+    onDelete,
+    onExport,
     setMobileNotesOpen,
     setMobileEditorOpen,
     mobileNotesOpen,
 }) {
+    const [openMenu, setOpenMenu] = useState(null);
+    const openMenuRef = useRef(null);
+    const menuButtonRef = useRef(null);
+
+    useEffect(() => {
+        if (!openMenu) return undefined;
+        window.requestAnimationFrame(() => {
+            openMenuRef.current?.querySelector('[role="menuitem"]')?.focus();
+        });
+        const closeOnOutsideClick = (event) => {
+            if (!openMenuRef.current?.contains(event.target) && !menuButtonRef.current?.contains(event.target)) {
+                setOpenMenu(null);
+            }
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === "Escape") {
+                setOpenMenu(null);
+                menuButtonRef.current?.focus();
+            }
+        };
+        const closeOnScroll = () => setOpenMenu(null);
+        document.addEventListener("pointerdown", closeOnOutsideClick);
+        document.addEventListener("keydown", closeOnEscape);
+        document.addEventListener("scroll", closeOnScroll, true);
+        window.addEventListener("resize", closeOnScroll);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsideClick);
+            document.removeEventListener("keydown", closeOnEscape);
+            document.removeEventListener("scroll", closeOnScroll, true);
+            window.removeEventListener("resize", closeOnScroll);
+        };
+    }, [openMenu]);
+
+    const closeNoteMenu = () => {
+        setOpenMenu(null);
+        menuButtonRef.current?.focus();
+    };
+
+    const toggleNoteMenu = (event, noteId) => {
+        if (openMenu?.noteId === noteId) {
+            setOpenMenu(null);
+            return;
+        }
+        const rect = event.currentTarget.getBoundingClientRect();
+        const menuHeight = 128;
+        const top = rect.bottom + menuHeight + 8 > window.innerHeight
+            ? Math.max(8, rect.top - menuHeight - 4)
+            : rect.bottom + 4;
+        setOpenMenu({
+            noteId,
+            top,
+            left: Math.max(8, Math.min(rect.right - 176, window.innerWidth - 184)),
+        });
+    };
+
     return (
         <aside className={`notes-sidebar-drawer z-[71] flex min-h-0 flex-col rounded-xl border ${styles.secondaryBg} ${styles.border} p-3 lg:w-[300px] lg:shrink-0 max-[1023px]:hidden max-[1023px]:max-h-[calc(100dvh-24px)] max-[1023px]:w-[300px] max-[1023px]:rounded-none max-[1023px]:p-4 max-[639px]:!static max-[639px]:!flex max-[639px]:!h-full max-[639px]:!w-full max-[639px]:!max-h-none max-[639px]:!rounded-none max-[639px]:!border-0 max-[639px]:!bg-transparent ${mobileNotesOpen ? "max-[1023px]:!flex max-[1023px]:!fixed max-[1023px]:!left-3 max-[1023px]:!top-3 max-[1023px]:!bottom-3 max-[1023px]:!rounded-[20px] max-[1023px]:!bg-[var(--surface)]" : ""}`}>
             <div className="mb-4 flex items-center justify-between p-1">
@@ -76,7 +140,7 @@ export default function NotesSidebar({
                 </button>
             </div>
 
-            <nav className="modal-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1 pb-3 max-[639px]:space-y-2" aria-label="Notes">
+            <nav className="modal-scroll min-h-0 flex-1 space-y-2 overflow-y-auto px-1 pb-3 max-[639px]:space-y-2" aria-label="Notes">
                 {visibleNotes.map((note) => (
                     <div
                         key={note.id}
@@ -100,7 +164,66 @@ export default function NotesSidebar({
                                     {textFromHtml(note.content) || "Empty page"}
                                 </span>
                             </button>
+                            <button
+                                ref={openMenu?.noteId === note.id ? menuButtonRef : null}
+                                type="button"
+                                onClick={(event) => toggleNoteMenu(event, note.id)}
+                                aria-label={`More options for ${note.title || "Untitled note"}`}
+                                aria-haspopup="menu"
+                                aria-expanded={openMenu?.noteId === note.id}
+                                aria-controls={openMenu?.noteId === note.id ? `note-actions-${note.id}` : undefined}
+                                className={`mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.secondaryText} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-[var(--accent)]`}
+                            >
+                                <MoreVertical size={17} aria-hidden="true" />
+                            </button>
                         </div>
+                        {openMenu?.noteId === note.id && createPortal((
+                            <div
+                                ref={openMenuRef}
+                                id={`note-actions-${note.id}`}
+                                style={{ position: "fixed", top: openMenu.top, left: openMenu.left, zIndex: 20000 }}
+                                className={`w-44 rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
+                                role="menu"
+                                aria-label={`Actions for ${note.title || "Untitled note"}`}
+                            >
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        closeNoteMenu();
+                                        onDelete(note.id);
+                                    }}
+                                    className={`flex items-center gap-1.5 w-full text-left text-sm px-4 py-2 border-b rounded-t-lg cursor-pointer ${styles.border} ${styles.secondaryBgHover}`}
+                                >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    Delete
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        closeNoteMenu();
+                                        onExport("docx", note.id);
+                                    }}
+                                    className={`flex items-center gap-1.5 w-full text-left text-sm px-4 py-2 border-b cursor-pointer ${styles.border} ${styles.secondaryBgHover}`}
+                                >
+                                    <Download size={14} aria-hidden="true" />
+                                    Download DOCX
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        closeNoteMenu();
+                                        onExport("pdf", note.id);
+                                    }}
+                                    className={`flex items-center gap-1.5 w-full text-left text-sm px-4 py-2 rounded-b-lg cursor-pointer ${styles.border} ${styles.secondaryBgHover}`}
+                                >
+                                    <Download size={14} aria-hidden="true" />
+                                    Download PDF
+                                </button>
+                            </div>
+                        ), document.body)}
                     </div>
                 ))}
                 {visibleNotes.length === 0 && (
@@ -108,25 +231,30 @@ export default function NotesSidebar({
                 )}
             </nav>
 
-            <div className="mt-auto border-t border-[var(--border)] pt-4 max-[1023px]:hidden">
-                <p className={`mb-2 text-[11px] font-semibold ${styles.secondaryText}`}>STUDY THIS NOTE</p>
-                <div className="flex gap-2">
-                     <button 
-                        type="button" 
-                        onClick={() => onStudy("flashcards")} 
-                        className={`w-full inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-xs ${styles.buttonFrost}`}
+            <footer className="mt-auto shrink-0 border-t border-[var(--border)] pt-3">
+                <div className="flex gap-1.5">
+                    <button
+                        type="button"
+                        onClick={onImport}
+                        disabled={importDisabled}
+                        title="Import a document as a new note"
+                        className={`inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-3 py-2 text-xs ${styles.buttonFrost} disabled:cursor-not-allowed disabled:opacity-60`}
                     >
-                        <BookOpen size={14}/>Flashcards
+                        <FileUp size={14} aria-hidden="true" />
+                        {importingDocument ? "Importing…" : "Import"}
                     </button>
-                    <button 
-                        type="button" 
-                        onClick={() => onStudy("mock-exams")} 
-                        className={`w-full inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-xs ${styles.buttonFrost}`}
+                    <button
+                        type="button"
+                        onClick={onInsights}
+                        disabled={insightsDisabled}
+                        title="Generate Finnie Insights for the selected note"
+                        className={`inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-3 py-2 text-xs ${styles.buttonFrost} disabled:cursor-not-allowed disabled:opacity-60`}
                     >
-                        <ClipboardList size={14}/>Mock Exam
+                        <Sparkles size={14} aria-hidden="true" />
+                        {insightsLoading ? "Generating…" : "Finnie Insights"}
                     </button>
                 </div>
-            </div>
+            </footer>
         </aside>
     );
 }

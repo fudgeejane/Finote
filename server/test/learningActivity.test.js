@@ -37,7 +37,7 @@ beforeEach(async () => {
   notebook = await Notebook.create({ user: user._id, name: "Notes" });
   note = await Note.create({ user: user._id, notebook: notebook._id, title: "Saved" });
   flashcards = await StudyMaterial.create({ user: user._id, sourceNotebook: notebook._id, type: "flashcards", title: "Cards", cards: [{ question: "Q", answer: "A" }] });
-  exam = await StudyMaterial.create({ user: user._id, sourceNotebook: notebook._id, type: "mock-exams", title: "Exam", questions: [{ type: "Identification", prompt: "Q", answer: "A" }] });
+  exam = await StudyMaterial.create({ user: user._id, sourceNotebook: notebook._id, type: "mock-exams", title: "Exam", questions: [{ id: "Q", type: "Identification", prompt: "Q", answer: "A" }] });
 });
 after(async () => { if (server) await new Promise((resolve) => server.close(resolve)); await mongoose.disconnect(); if (mongo) await mongo.stop(); });
 

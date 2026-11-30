@@ -28,8 +28,11 @@ import FinniePage from "./pages/app/FinniePage";
 
 function LegacyStudyToolsRedirect() {
   const { search, state } = useLocation();
-  const tab = state?.tab || new URLSearchParams(search).get("tab");
-  return <Navigate to={tab === "mock-exams" ? "/mock-exams" : "/flashcards"} replace />;
+  const searchParams = new URLSearchParams(search);
+  const tab = state?.tab || searchParams.get("tab");
+  const noteId = searchParams.get("noteId");
+  const destination = tab === "mock-exams" ? "/mock-exams" : "/flashcards";
+  return <Navigate to={noteId ? `${destination}?noteId=${encodeURIComponent(noteId)}` : destination} replace />;
 }
 
 const router = createBrowserRouter([

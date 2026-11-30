@@ -5,11 +5,12 @@ import StudyNotePicker from "./StudyNotePicker";
 import showStudyToast from "./studyToast.js";
 import useDialogFocus from "./useDialogFocus";
 
-export default function FlashCardModal({ notes, notebooks, onClose, onGenerate }) {
+export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, initialNoteId = "" }) {
     const styles = Styling();
     const dialogRef = useRef(null);
-    const [selectedNotebookId, setSelectedNotebookId] = useState(notebooks[0]?.id || "");
-    const [selectedNoteIds, setSelectedNoteIds] = useState([]);
+    const initialNote = notes.find((note) => note.id === initialNoteId);
+    const [selectedNotebookId, setSelectedNotebookId] = useState(initialNote?.notebookId || notebooks[0]?.id || "");
+    const [selectedNoteIds, setSelectedNoteIds] = useState(initialNote ? [initialNote.id] : []);
     const [titleEdited, setTitleEdited] = useState(false);
     const [title, setTitle] = useState("");
     const [instructions, setInstructions] = useState("");

@@ -8,11 +8,12 @@ import useDialogFocus from "./useDialogFocus";
 const QUESTION_PRESETS = [5, 10, 20, 30];
 const QUESTION_TYPES = ["Multiple Choice", "True or False", "Identification", "Enumeration", "Problem Solving"];
 
-export default function MockExamModal({ notes, notebooks, onClose, onGenerate }) {
+export default function MockExamModal({ notes, notebooks, onClose, onGenerate, initialNoteId = "" }) {
     const styles = Styling();
     const dialogRef = useRef(null);
-    const [selectedNotebookId, setSelectedNotebookId] = useState(notebooks[0]?.id || "");
-    const [selectedNoteIds, setSelectedNoteIds] = useState([]);
+    const initialNote = notes.find((note) => note.id === initialNoteId);
+    const [selectedNotebookId, setSelectedNotebookId] = useState(initialNote?.notebookId || notebooks[0]?.id || "");
+    const [selectedNoteIds, setSelectedNoteIds] = useState(initialNote ? [initialNote.id] : []);
     const [titleEdited, setTitleEdited] = useState(false);
     const [title, setTitle] = useState("");
     const [totalQuestions, setTotalQuestions] = useState(20);

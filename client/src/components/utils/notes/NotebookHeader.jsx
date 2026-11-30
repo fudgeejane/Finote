@@ -7,26 +7,21 @@ export default function NotebookHeader({
     onBackToNotes,
     saved = true,
     onSave,
-    onDelete,
-    onExport,
-    exportMenuOpen,
-    setExportMenuOpen,
-    exportMenuRef,
-    exportButtonRef,
     savingNoteCount = 0,
     editorRef,
-    textColorMenuRef,
-    textColorOpen,
-    setTextColorOpen,
-    textColor,
     rememberEditorSelection,
-    applyTextColor,
     applyFormat,
-    highlightSelection,
+    applyTextColor,
     removeHighlightSelection,
+    highlightToolActive,
+    toggleHighlightTool,
     insertTable,
-    formatPainterActive,
-    onFormatPainter,
+    insertImage,
+    getSelectedEquation,
+    saveEquation,
+    removeSelectedImage,
+    undoNote,
+    redoNote,
 }) {
     return (
         <header className="relative z-30 flex min-h-16 flex-wrap items-center justify-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 max-[639px]:min-h-14">
@@ -50,30 +45,25 @@ export default function NotebookHeader({
                 </button>
             </div>
 
-            <div className="order-2 flex w-full justify-center overflow-visible max-[639px]:overflow-x-auto max-[639px]:[scrollbar-width:none]">
+            <div className="order-2 flex w-full min-w-0 justify-center overflow-visible">
                 <NotesFormattingToolbar
                     styles={styles}
                     editorRef={editorRef}
-                    textColorMenuRef={textColorMenuRef}
-                    textColorOpen={textColorOpen}
-                    setTextColorOpen={setTextColorOpen}
-                    textColor={textColor}
                     rememberEditorSelection={rememberEditorSelection}
-                    applyTextColor={applyTextColor}
                     applyFormat={applyFormat}
-                    highlightSelection={highlightSelection}
+                    applyTextColor={applyTextColor}
                     removeHighlightSelection={removeHighlightSelection}
+                    highlightToolActive={highlightToolActive}
+                    toggleHighlightTool={toggleHighlightTool}
                     insertTable={insertTable}
-                    formatPainterActive={formatPainterActive}
-                    onFormatPainter={onFormatPainter}
+                    insertImage={insertImage}
+                    getSelectedEquation={getSelectedEquation}
+                    saveEquation={saveEquation}
+                    removeSelectedImage={removeSelectedImage}
+                    undoNote={undoNote}
+                    redoNote={redoNote}
                     saved={saved}
                     onSave={onSave}
-                    onDelete={onDelete}
-                    onExport={onExport}
-                    exportMenuOpen={exportMenuOpen}
-                    setExportMenuOpen={setExportMenuOpen}
-                    exportMenuRef={exportMenuRef}
-                    exportButtonRef={exportButtonRef}
                     savingNoteCount={savingNoteCount}
                 />
             </div>

@@ -10,6 +10,8 @@ const Notebook = require("../models/Notebook");
 const Note = require("../models/Note");
 const NotebookRoutes = require("../routes/NotebookRoutes");
 const NoteRoutes = require("../routes/NoteRoutes");
+const AIStudyTools = require("../services/AIStudyTools");
+const originalFormatNote = AIStudyTools.formatNote;
 
 process.env.JWT_ACCESS_SECRET = "test-only-notes-jwt-secret";
 
@@ -155,6 +157,106 @@ test("notebook and note CRUD persists and deleting a notebook removes its notes"
   });
   assert.equal(deleted.status, 200);
   assert.equal(await Note.countDocuments({ notebook: notebookId }), 0);
+});
+
+test("document import previews extracted text before creating the note", async () => {
+  const createdNotebook = await request("/api/notebooks", firstToken, {
+    method: "POST",
+    body: JSON.stringify({ name: "Imported materials" }),
+  });
+  const notebookId = createdNotebook.body.notebook.id;
+  const document = new Blob(["First line\nSecond line"], { type: "text/plain" });
+  const previewForm = new FormData();
+  previewForm.append("file", document, "lesson.txt");
+  previewForm.append("notebookId", notebookId);
+  previewForm.append("previewOnly", "true");
+
+  const previewResponse = await fetch(`${baseUrl}/api/notes/import`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firstToken}` },
+    body: previewForm,
+  });
+  const preview = await previewResponse.json();
+  assert.equal(previewResponse.status, 200);
+  assert.equal(preview.preview.text, "First line\nSecond line");
+  assert.equal(preview.preview.html, "<p>First line</p><p>Second line</p>");
+  assert.deepEqual(preview.preview.warnings, []);
+  assert.equal(await Note.countDocuments({ notebook: notebookId }), 0);
+
+  const importForm = new FormData();
+  importForm.append("file", document, "lesson.txt");
+  importForm.append("notebookId", notebookId);
+  const importResponse = await fetch(`${baseUrl}/api/notes/import`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firstToken}` },
+    body: importForm,
+  });
+  const imported = await importResponse.json();
+  assert.equal(importResponse.status, 201);
+  assert.match(imported.note.content, /First line/);
+  assert.equal(await Note.countDocuments({ notebook: notebookId }), 1);
+  const storedNote = await Note.findById(imported.note.id).select("+sourceFile.data").lean();
+  assert.equal(storedNote.sourceFile.filename, "lesson.txt");
+  assert.equal(storedNote.sourceFile.mimeType, "text/plain");
+  assert.equal(storedNote.sourceFile.data.toString(), "First line\nSecond line");
+
+  const sourceResponse = await fetch(`${baseUrl}/api/notes/${imported.note.id}/source`, {
+    headers: { authorization: `Bearer ${firstToken}` },
+  });
+  assert.equal(sourceResponse.status, 200);
+  assert.equal(Buffer.from(await sourceResponse.arrayBuffer()).toString(), "First line\nSecond line");
+});
+
+test("document import saves extracted text without invoking Finnie formatting", async () => {
+  const createdNotebook = await request("/api/notebooks", firstToken, {
+    method: "POST",
+    body: JSON.stringify({ name: "Formatted materials" }),
+  });
+  const notebookId = createdNotebook.body.notebook.id;
+  const document = new Blob(["First line\nSecond line"], { type: "text/plain" });
+  const form = new FormData();
+  form.append("file", document, "lesson.txt");
+  form.append("notebookId", notebookId);
+  form.append("formatWithAI", "true");
+  let formatterCalled = false;
+  AIStudyTools.formatNote = async () => { formatterCalled = true; };
+  try {
+    const response = await fetch(`${baseUrl}/api/notes/import`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${firstToken}` },
+      body: form,
+    });
+    const imported = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.equal(imported.note.content, "<p>First line</p><p>Second line</p>");
+    assert.equal(formatterCalled, false);
+    assert.equal(await Note.countDocuments({ notebook: notebookId }), 1);
+  } finally {
+    AIStudyTools.formatNote = originalFormatNote;
+  }
+});
+
+test("failed document validation does not create a note", async () => {
+  const notebook = await request("/api/notebooks", firstToken, {
+    method: "POST",
+    body: JSON.stringify({ name: "Invalid imports" }),
+  });
+  const form = new FormData();
+  form.append("file", new Blob([Buffer.from([0x50, 0x4b, 0x03, 0x04])], {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  }), "broken.docx");
+  form.append("notebookId", notebook.body.notebook.id);
+  const response = await fetch(`${baseUrl}/api/notes/import`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firstToken}` },
+    body: form,
+  });
+  const result = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.match(result.error, /could not be read|processing limits/i);
+  assert.equal(await Note.countDocuments({ notebook: notebook.body.notebook.id }), 0);
 });
 
 test("notebook and note IDs cannot be used to access another user's data", async () => {

@@ -1,7 +1,7 @@
 import { useDashboard } from "../../features/dashboard/useDashboard";
 import Styling from "../../components/theme/Styling";
 import { Link } from "react-router-dom";
-import { Flame, BadgePlus, Ellipsis } from "lucide-react";
+import { Flame, BadgePlus, Ellipsis , Pencil, Trash2} from "lucide-react";
 import NotebookModal from "../../components/utils/notes/NotebookModal";
 
 const NOTEBOOK_GRID_CLASSES = "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4";
@@ -24,8 +24,24 @@ function NotebookCard({ notebook, styles, menuOpen, onToggleMenu, onEdit, onDele
                 </button>
                 {menuOpen && (
                     <div role="menu" className={`absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}>
-                        <button type="button" role="menuitem" onClick={onEdit} className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}>Edit</button>
-                        <button type="button" role="menuitem" onClick={onDelete} className={`w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}>Delete</button>
+                        <button 
+                            type="button" 
+                            role="menuitem" 
+                            onClick={onEdit} 
+                            className={`flex items-center gap-2 w-full px-4 py-2 text-left text-sm cursor-pointer border-b ${styles.border} ${styles.secondaryBgHover}`}
+                        >
+                            <Pencil size={14} aria-hidden="true" />
+                            Edit
+                        </button>
+                        <button 
+                            type="button" 
+                            role="menuitem" 
+                            onClick={onDelete} 
+                            className={`flex items-center gap-2 w-full px-4 py-2 text-left text-sm cursor-pointer ${styles.secondaryBgHover}`}
+                        >
+                            <Trash2 size={14} aria-hidden="true" />
+                            Delete
+                        </button>
                     </div>
                 )}
             </div>

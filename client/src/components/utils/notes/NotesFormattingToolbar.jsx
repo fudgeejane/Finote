@@ -1,38 +1,40 @@
 import {
+    AlignCenter,
+    AlignLeft,
+    AlignRight,
     Bold,
     ChevronDown,
-    Download,
+    Code2,
     Eraser,
     Highlighter,
+    ImageMinus,
+    ImagePlus,
     Italic,
     List as ListIcon,
     ListOrdered,
-    Paintbrush,
+    Palette,
+    Quote,
     Save,
+    Sigma,
+    Strikethrough,
     Table2,
-    Trash2,
+    Undo2,
     Underline,
+    Redo2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-
-const TEXT_COLOR_OPTIONS = [
-    { label: "Default", value: "#1f2937" },
-    { label: "Red", value: "#dc2626" },
-    { label: "Orange", value: "#ea580c" },
-    { label: "Yellow", value: "#ca8a04" },
-    { label: "Green", value: "#16a34a" },
-    { label: "Teal", value: "#0d9488" },
-    { label: "Blue", value: "#2563eb" },
-    { label: "Purple", value: "#9333ea" },
-    { label: "Pink", value: "#db2777" },
-];
+import katex from "katex";
+import { validateEquation } from "./noteEquationUtils";
+import useDialogFocus from "../study tools/useDialogFocus";
 
 const BLOCK_STYLES = [
     { value: "p", symbol: "P", label: "Paragraph" },
     { value: "h1", symbol: "H1", label: "Heading 1" },
     { value: "h2", symbol: "H2", label: "Heading 2" },
     { value: "h3", symbol: "H3", label: "Heading 3" },
+    { value: "blockquote", symbol: "BQ", label: "Block quote" },
+    { value: "pre", symbol: "</>", label: "Code block" },
 ];
 
 const INITIAL_ACTIVE_FORMATS = {
@@ -107,7 +109,7 @@ function ParagraphStyleMenu({
                 aria-expanded={paragraphOpen}
                 aria-pressed={hasActiveFormat}
                 title={selectedStyle?.label || "Paragraph"}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs ${styles.buttonFrost}`}
+                className={`inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs ${styles.buttonFrost}`}
             >
                 <span className="font-semibold">{selectedStyle?.symbol || "P"}</span>
                 <ChevronDown className="h-3.5 w-3.5" />
@@ -148,31 +150,32 @@ function ParagraphStyleMenu({
     );
 }
 
-function TextColorMenu({
-    styles,
-    textColorMenuRef,
-    textColorOpen,
-    textColor,
-    setTextColorOpen,
-    rememberEditorSelection,
-    applyTextColor,
-}) {
+function TextColorMenu({ styles, rememberEditorSelection, onSelect }) {
+    const [open, setOpen] = useState(false);
+    const menuRef = useRef(null);
     const buttonRef = useRef(null);
-    const [menuPosition, setMenuPosition] = useState({ top: 0, left: 12 });
 
-    const toggleMenu = () => {
-        if (!textColorOpen && buttonRef.current) {
-            const rect = buttonRef.current.getBoundingClientRect();
-            setMenuPosition({
-                top: rect.bottom + 6,
-                left: Math.max(12, Math.min(rect.left, window.innerWidth - 220)),
-            });
-        }
-        setTextColorOpen((open) => !open);
-    };
+    useEffect(() => {
+        if (!open) return undefined;
+        const closeOnOutsideClick = (event) => {
+            if (!menuRef.current?.contains(event.target) &&
+                !buttonRef.current?.contains(event.target)) {
+                setOpen(false);
+            }
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("pointerdown", closeOnOutsideClick);
+        document.addEventListener("keydown", closeOnEscape);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsideClick);
+            document.removeEventListener("keydown", closeOnEscape);
+        };
+    }, [open]);
 
     return (
-        <div className="relative shrink-0" ref={textColorMenuRef}>
+        <div className="relative z-20 shrink-0">
             <button
                 ref={buttonRef}
                 type="button"
@@ -180,64 +183,44 @@ function TextColorMenu({
                     event.preventDefault();
                     rememberEditorSelection();
                 }}
-                onClick={toggleMenu}
+                onClick={() => setOpen((current) => !current)}
                 aria-label="Text color"
                 aria-haspopup="menu"
-                aria-expanded={textColorOpen}
+                aria-expanded={open}
                 title="Text color"
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs ${styles.buttonFrost}`}
+                className={`inline-flex items-center gap-1 rounded p-1.5 ${styles.headerNavText} ${styles.secondaryBgHover}`}
             >
-                <span
-                    className="border-b-2 px-0.5 font-bold leading-5"
-                    style={{ borderColor: textColor }}
-                >
-                    A
-                </span>
-                <ChevronDown className="h-3.5 w-3.5" />
+                <Palette className="h-4 w-4" />
+                <ChevronDown className="h-3 w-3" />
             </button>
-
-            {textColorOpen && createPortal((
+            {open && (
                 <div
-                    data-notes-toolbar-menu="true"
+                    ref={menuRef}
                     role="menu"
-                    aria-label="Text colors"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    style={{ position: "fixed", top: menuPosition.top, left: menuPosition.left, zIndex: 20000 }}
-                    className={`w-52 rounded-lg border p-3 ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}
+                    aria-label="Text color options"
+                    className={`absolute left-0 top-full z-[20000] mt-1 min-w-36 rounded-lg border p-1.5 shadow-xl ${styles.border} ${styles.secondaryBg}`}
                 >
-                    <div className="grid grid-cols-3 gap-1">
-                        {TEXT_COLOR_OPTIONS.map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                role="menuitem"
-                                onMouseDown={(event) => {
-                                    event.preventDefault();
-                                    rememberEditorSelection();
-                                }}
-                                onClick={() => applyTextColor(option.value)}
-                                aria-label={`${option.label} text`}
-                                title={option.label}
-                                className={`flex h-8 items-center gap-2 rounded px-2 text-xs ${styles.secondaryBgHover} ${styles.primaryText}`}
-                            >
-                                <span className="font-bold" style={{ color: option.value }}>A</span>
-                                {option.label}
-                            </button>
-                        ))}
-                    </div>
-                    <label className={`mt-2 flex items-center justify-between border-t pt-2 text-xs ${styles.border} ${styles.secondaryText}`}>
-                        Custom color
-                        <input
-                            type="color"
-                            value={textColor}
-                            onPointerDown={rememberEditorSelection}
-                            onChange={(event) => applyTextColor(event.target.value)}
-                            aria-label="Custom text color"
-                            className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0"
-                        />
-                    </label>
+                    {styles.noteTextColorPalette.map((color) => (
+                        <button
+                            key={color.value}
+                            type="button"
+                            role="menuitem"
+                            onMouseDown={(event) => {
+                                event.preventDefault();
+                                rememberEditorSelection();
+                            }}
+                            onClick={() => {
+                                onSelect(color.value);
+                                setOpen(false);
+                            }}
+                            className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-sm ${styles.primaryText} ${styles.secondaryBgHover}`}
+                        >
+                            <span className={`font-semibold ${color.className}`} aria-hidden="true">A</span>
+                            {color.label}
+                        </button>
+                    ))}
                 </div>
-            ), document.body)}
+            )}
         </div>
     );
 }
@@ -245,36 +228,54 @@ function TextColorMenu({
 export default function NotesFormattingToolbar({
     styles,
     editorRef,
-    textColorMenuRef,
-    textColorOpen,
-    setTextColorOpen,
-    textColor,
     rememberEditorSelection,
-    applyTextColor,
     applyFormat,
-    highlightSelection,
+    applyTextColor,
     removeHighlightSelection,
+    highlightToolActive,
+    toggleHighlightTool,
     insertTable,
-    formatPainterActive,
-    onFormatPainter,
+    insertImage,
+    getSelectedEquation,
+    saveEquation,
+    removeSelectedImage,
+    undoNote,
+    redoNote,
     saved,
     onSave,
-    onDelete,
-    onExport,
-    exportMenuOpen,
-    setExportMenuOpen,
-    exportMenuRef,
-    exportButtonRef,
     savingNoteCount,
 }) {
     const paragraphMenuRef = useRef(null);
     const paragraphPopupRef = useRef(null);
     const paragraphButtonRef = useRef(null);
+    const imageInputRef = useRef(null);
+    const equationDialogRef = useRef(null);
     const [paragraphOpen, setParagraphOpen] = useState(false);
     const [paragraphMenuPosition, setParagraphMenuPosition] = useState({ top: 0, left: 12 });
-    const [exportMenuPosition, setExportMenuPosition] = useState({ top: 0, left: 12 });
     const [blockStyle, setBlockStyle] = useState("p");
     const [activeFormats, setActiveFormats] = useState(INITIAL_ACTIVE_FORMATS);
+    const [equationOpen, setEquationOpen] = useState(false);
+    const [equationLatex, setEquationLatex] = useState("");
+    const [equationDisplayMode, setEquationDisplayMode] = useState(false);
+    const [equationError, setEquationError] = useState("");
+
+    useDialogFocus(equationDialogRef, () => setEquationOpen(false), false, equationOpen);
+
+    const openEquationDialog = () => {
+        const selectedEquation = getSelectedEquation?.();
+        setEquationLatex(selectedEquation?.latex || "");
+        setEquationDisplayMode(selectedEquation?.displayMode || false);
+        setEquationError("");
+        setEquationOpen(true);
+    };
+
+    const equationValidationError = validateEquation(equationLatex);
+    const equationPreview = equationValidationError
+        ? ""
+        : katex.renderToString(equationLatex.trim(), {
+            displayMode: equationDisplayMode,
+            throwOnError: false,
+        });
 
     const preserveSelection = useCallback((event) => event.preventDefault(), []);
 
@@ -289,9 +290,9 @@ export default function NotesFormattingToolbar({
         const anchor = selection.anchorNode.nodeType === Node.ELEMENT_NODE
             ? selection.anchorNode
             : selection.anchorNode.parentElement;
-        const activeBlock = anchor?.closest("h1, h2, h3, p, li, blockquote, div");
+        const activeBlock = anchor?.closest("h1, h2, h3, p, li, blockquote, pre, div");
         const blockTag = activeBlock?.tagName?.toLowerCase();
-        const nextBlockStyle = ["h1", "h2", "h3"].includes(blockTag) ? blockTag : "p";
+        const nextBlockStyle = ["h1", "h2", "h3", "blockquote", "pre"].includes(blockTag) ? blockTag : "p";
         const listItem = anchor?.closest("li");
         const parentList = listItem?.parentElement;
 
@@ -362,96 +363,27 @@ export default function NotesFormattingToolbar({
     };
 
     const isSaveDisabled = saved || savingNoteCount > 0;
-    const areExportsDisabled = savingNoteCount > 0;
-
     return (
         <div
             role="region"
             aria-label="Note formatting tools"
             tabIndex={0}
-            className="w-full min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="w-full min-w-0 overflow-visible focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         >
-            <div className="flex w-max min-w-full flex-nowrap items-center gap-1 py-1.5">
+            <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1 py-1.5">
                 <button
                     type="button"
                     onClick={onSave}
                     disabled={isSaveDisabled}
                     aria-label="Save note"
                     title="Save note"
-                    className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs ${styles.buttonFrost}`}
+                    className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs ${styles.buttonFrost}`}
                 >
                     <Save size={14} />
                     Save
                 </button>
-
-                <div className="relative shrink-0" ref={exportMenuRef}>
-                    <button
-                        ref={exportButtonRef}
-                        type="button"
-                        className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs ${styles.buttonFrost}`}
-                        onClick={() => {
-                            if (!exportMenuOpen && exportButtonRef.current) {
-                                const rect = exportButtonRef.current.getBoundingClientRect();
-                                setExportMenuPosition({
-                                    top: rect.bottom + 6,
-                                    left: Math.max(12, Math.min(rect.right - 176, window.innerWidth - 188)),
-                                });
-                            }
-                            setExportMenuOpen((open) => !open);
-                        }}
-                        disabled={areExportsDisabled}
-                        aria-haspopup="menu"
-                        aria-expanded={exportMenuOpen}
-                    >
-                        <Download size={14} />
-                        Export
-                        <ChevronDown size={13} />
-                    </button>
-
-                    {exportMenuOpen && createPortal((
-                        <div
-                            data-notes-toolbar-menu="export"
-                            role="menu"
-                            onPointerDown={(event) => event.stopPropagation()}
-                            style={{ position: "fixed", top: exportMenuPosition.top, left: exportMenuPosition.left, zIndex: 20000 }}
-                            className={`w-36 min-w-0 rounded-lg border ${styles.border} ${styles.secondaryBg} shadow-xl`}
-                        >
-                            <button
-                                type="button"
-                                className={`w-full rounded-t-lg px-2.5 py-2 text-left text-sm ${styles.secondaryBgHover}`}
-                                role="menuitem"
-                                onClick={() => {
-                                    setExportMenuOpen(false);
-                                    onExport("docx");
-                                }}
-                            >
-                                Download .docx
-                            </button>
-                            <button
-                                type="button"
-                                className={`w-full rounded-b-lg px-2.5 py-2 text-left text-sm ${styles.secondaryBgHover}`}
-                                role="menuitem"
-                                onClick={() => {
-                                    setExportMenuOpen(false);
-                                    onExport("pdf");
-                                }}
-                            >
-                                Download as PDF
-                            </button>
-                        </div>
-                    ), document.body)}
-                </div>
-
-                <button
-                    type="button"
-                    className={`inline-flex items-center gap-2 rounded-md p-2 text-xs ${styles.buttonFrost}`}
-                    aria-label="Delete note"
-                    title="Delete note"
-                    onClick={onDelete}
-                >
-                    <Trash2 size={16} />
-                </button>
-
+                 <ToolbarIconButton label="Undo" styles={styles} onMouseDown={preserveSelection} onClick={undoNote} icon={Undo2} />
+                <ToolbarIconButton label="Redo" styles={styles} onMouseDown={preserveSelection} onClick={redoNote} icon={Redo2} />
                 <ToolbarDivider styles={styles} />
 
                 <ParagraphStyleMenu
@@ -467,17 +399,6 @@ export default function NotesFormattingToolbar({
                     onToggle={toggleParagraphMenu}
                     onSelect={selectBlockStyle}
                 />
-
-                <TextColorMenu
-                    styles={styles}
-                    textColorMenuRef={textColorMenuRef}
-                    textColorOpen={textColorOpen}
-                    textColor={textColor}
-                    setTextColorOpen={setTextColorOpen}
-                    rememberEditorSelection={rememberEditorSelection}
-                    applyTextColor={applyTextColor}
-                />
-
                 <ToolbarDivider styles={styles} />
 
                 <ToolbarIconButton
@@ -508,21 +429,25 @@ export default function NotesFormattingToolbar({
                     icon={Underline}
                 />
                 <ToolbarIconButton
-                    label={formatPainterActive ? "Turn off format painter" : "Format painter"}
-                    title={formatPainterActive ? "Turn off format painter (Esc)" : "Copy formatting"}
-                    pressed={formatPainterActive}
-                    active={formatPainterActive}
+                    label="Strikethrough"
                     styles={styles}
                     onMouseDown={preserveSelection}
-                    onClick={onFormatPainter}
-                    icon={Paintbrush}
+                    onClick={() => runFormat("strikeThrough")}
+                    icon={Strikethrough}
+                />
+                <TextColorMenu
+                    styles={styles}
+                    rememberEditorSelection={rememberEditorSelection}
+                    onSelect={applyTextColor}
                 />
                 <ToolbarIconButton
-                    label="Highlight selected text"
-                    title="Highlight selected text"
+                    label={highlightToolActive ? "Turn off text highlighting" : "Turn on text highlighting"}
+                    title={highlightToolActive ? "Text highlighting is on" : "Text highlighting is off"}
+                    pressed={highlightToolActive}
+                    active={highlightToolActive}
                     styles={styles}
                     onMouseDown={preserveSelection}
-                    onClick={highlightSelection}
+                    onClick={toggleHighlightTool}
                     icon={Highlighter}
                 />
                 <ToolbarIconButton
@@ -533,6 +458,12 @@ export default function NotesFormattingToolbar({
                     onClick={removeHighlightSelection}
                     icon={Eraser}
                 />
+
+                <ToolbarDivider styles={styles} />
+
+                <ToolbarIconButton label="Align left" styles={styles} onMouseDown={preserveSelection} onClick={() => runFormat("justifyLeft")} icon={AlignLeft} />
+                <ToolbarIconButton label="Align center" styles={styles} onMouseDown={preserveSelection} onClick={() => runFormat("justifyCenter")} icon={AlignCenter} />
+                <ToolbarIconButton label="Align right" styles={styles} onMouseDown={preserveSelection} onClick={() => runFormat("justifyRight")} icon={AlignRight} />
 
                 <ToolbarDivider styles={styles} />
 
@@ -555,13 +486,154 @@ export default function NotesFormattingToolbar({
                     icon={ListOrdered}
                 />
                 <ToolbarIconButton
+                    label="Block quote"
+                    styles={styles}
+                    onMouseDown={preserveSelection}
+                    onClick={() => runFormat("formatBlock", "blockquote")}
+                    icon={Quote}
+                />
+                <ToolbarIconButton
+                    label="Code block"
+                    styles={styles}
+                    onMouseDown={preserveSelection}
+                    onClick={() => runFormat("formatBlock", "pre")}
+                    icon={Code2}
+                />
+
+                <ToolbarDivider styles={styles} />
+
+                <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(event) => {
+                        const [file] = event.target.files || [];
+                        event.target.value = "";
+                        if (file) insertImage(file);
+                    }}
+                />
+                <ToolbarIconButton
+                    label="Insert image"
+                    styles={styles}
+                    onMouseDown={preserveSelection}
+                    onClick={() => imageInputRef.current?.click()}
+                    icon={ImagePlus}
+                />
+                <ToolbarIconButton
+                    label="Remove selected image"
+                    styles={styles}
+                    onMouseDown={preserveSelection}
+                    onClick={removeSelectedImage}
+                    icon={ImageMinus}
+                />
+                <ToolbarIconButton
+                    label="Insert or edit equation"
+                    styles={styles}
+                    onMouseDown={preserveSelection}
+                    onClick={openEquationDialog}
+                    icon={Sigma}
+                />
+                <ToolbarIconButton
                     label="Insert table"
                     styles={styles}
                     onMouseDown={preserveSelection}
                     onClick={insertTable}
                     icon={Table2}
                 />
+                
             </div>
+            {equationOpen && createPortal((
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) setEquationOpen(false);
+                    }}
+                >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="note-equation-title"
+                        ref={equationDialogRef}
+                        tabIndex={-1}
+                        className={`max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-xl border p-5 shadow-2xl ${styles.border} ${styles.secondaryBg}`}
+                    >
+                        <div className="mb-4 flex items-center justify-between gap-3">
+                            <h2 id="note-equation-title" className="text-lg font-semibold">
+                                {getSelectedEquation?.() ? "Edit equation" : "Insert equation"}
+                            </h2>
+                            <button
+                                type="button"
+                                onClick={() => setEquationOpen(false)}
+                                className={`rounded-md p-2 ${styles.buttonFrost}`}
+                                aria-label="Close equation editor"
+                            >
+                                ×
+                            </button>
+                        </div>
+                        <label htmlFor="note-equation-latex" className="mb-1 block text-sm font-medium">
+                            LaTeX
+                        </label>
+                        <textarea
+                            id="note-equation-latex"
+                            autoFocus
+                            rows={4}
+                            maxLength={2000}
+                            value={equationLatex}
+                            onChange={(event) => {
+                                setEquationLatex(event.target.value);
+                                setEquationError("");
+                            }}
+                            placeholder={String.raw`e.g. \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`}
+                            className={`w-full resize-y rounded-lg border bg-transparent p-3 font-mono text-sm ${styles.border} focus-visible:outline-2 focus-visible:outline-[var(--accent)]`}
+                        />
+                        <label className="mt-3 flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={equationDisplayMode}
+                                onChange={(event) => setEquationDisplayMode(event.target.checked)}
+                            />
+                            Display as a centered equation
+                        </label>
+                        <div className={`mt-4 min-h-20 overflow-x-auto rounded-lg border p-4 ${styles.border}`}>
+                            <p className="mb-2 text-xs font-medium uppercase tracking-wide opacity-70">Preview</p>
+                            {equationValidationError ? (
+                                <p role="status" className="text-sm text-red-500">{equationValidationError}</p>
+                            ) : (
+                                <div
+                                    className="overflow-x-auto"
+                                    dangerouslySetInnerHTML={{ __html: equationPreview }}
+                                />
+                            )}
+                        </div>
+                        {equationError && <p role="alert" className="mt-3 text-sm text-red-500">{equationError}</p>}
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setEquationOpen(false)}
+                                className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost}`}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={Boolean(equationValidationError)}
+                                onClick={() => {
+                                    const error = saveEquation(equationLatex, equationDisplayMode);
+                                    if (error) {
+                                        setEquationError(error);
+                                        return;
+                                    }
+                                    setEquationOpen(false);
+                                }}
+                                className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost} disabled:cursor-not-allowed disabled:opacity-50`}
+                            >
+                                {getSelectedEquation?.() ? "Update equation" : "Insert equation"}
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            ), document.body)}
         </div>
     );
 }

@@ -4,7 +4,7 @@ function SkeletonBlock({ className = "" }) {
 
 export default function FinnieSkeleton({ styles }) {
     return (
-        <div className={`mx-auto flex h-[calc(100dvh-5.5rem)] min-h-0 w-full max-w-7xl flex-col sm:h-[calc(100dvh-6.5rem)] md:h-[calc(100dvh-8rem)] ${styles.primaryText} ${styles.finniePageBg}`}>
+        <div className={`mx-auto flex h-[var(--workspace-page-height)] min-h-0 w-full max-w-7xl flex-col md:h-[var(--workspace-page-height-md)] ${styles.primaryText} ${styles.finniePageBg}`}>
             <div className={`relative grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-2xl border ${styles.finnieBorder} ${styles.finniePanelBg} max-[1023px]:flex`}>
                 <aside className={`z-[51] flex min-h-0 flex-col border-r p-4 ${styles.secondaryBg} ${styles.border} max-[1023px]:fixed max-[1023px]:inset-y-0 max-[1023px]:left-0 max-[1023px]:w-[min(260px,calc(100vw-52px))] max-[1023px]:-translate-x-full`}>
                     <SkeletonBlock className={`mb-4 h-10 w-full ${styles.grayBg}`} />

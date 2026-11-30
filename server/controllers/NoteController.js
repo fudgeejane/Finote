@@ -55,11 +55,19 @@ function serializeNote(note, notebookName) {
     notebookTitle: notebookName || "",
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
-    sourceFile: note.sourceFile?.filename ? { filename: note.sourceFile.filename, mimeType: note.sourceFile.mimeType, size: note.sourceFile.size } : null,
+    sourceFile: note.sourceFile?.filename ? {
+      filename: note.sourceFile.filename,
+      mimeType: note.sourceFile.mimeType,
+      size: note.sourceFile.size,
+      documentMetadata: note.sourceFile.documentMetadata || {},
+    } : null,
   };
 }
 
 function handleError(res, error, action) {
+  if (error.statusCode === 429) {
+    return res.status(429).json({ error: error.message });
+  }
   if (error.statusCode === 400 || error.name === "ValidationError") {
     return res.status(400).json({ error: error.message });
   }
@@ -186,15 +194,35 @@ async function importDocument(req, res) {
   try {
     const notebook = await getOwnedNotebook(req.body?.notebookId, req.user._id);
     if (!req.file) throw validationError("Choose a document to import.");
-    const { filename, mimeType, text } = await extractDocument(req.file);
+    const { filename, mimeType, html, text, warnings, documentMetadata } = await extractDocument(req.file);
+    if (req.body.previewOnly === "true") {
+      return res.status(200).json({
+        preview: {
+          filename,
+          mimeType,
+          size: req.file.buffer.length,
+          html,
+          text,
+          warnings,
+          documentMetadata,
+        },
+      });
+    }
     const existingTitles = await Note.distinct("title", { user: req.user._id, notebook: notebook._id });
     const baseTitle = filename.replace(/\.[^.]+$/, "").slice(0, MAX_TITLE_LENGTH) || "Imported document";
+    const title = uniqueName(baseTitle, existingTitles, MAX_TITLE_LENGTH);
     const note = await Note.create({
       user: req.user._id,
       notebook: notebook._id,
-      title: uniqueName(baseTitle, existingTitles, MAX_TITLE_LENGTH),
-      content: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "</p><p>")}</p>`,
-      sourceFile: { filename, mimeType, size: req.file.size, data: req.file.buffer },
+      title,
+      content: html,
+      sourceFile: {
+        filename,
+        mimeType,
+        size: req.file.buffer.length,
+        data: req.file.buffer,
+        documentMetadata,
+      },
     });
     return res.status(201).json({ note: serializeNote(note, notebook.name) });
   } catch (error) {

@@ -27,6 +27,18 @@ const NoteSchema = new mongoose.Schema(
       filename: { type: String, maxlength: 255 },
       mimeType: { type: String, maxlength: 120 },
       size: { type: Number, min: 1, max: 8 * 1024 * 1024 },
+      documentMetadata: {
+        title: { type: String, maxlength: 255 },
+        author: { type: String, maxlength: 120 },
+        lastModifiedBy: { type: String, maxlength: 120 },
+        subject: { type: String, maxlength: 255 },
+        description: { type: String, maxlength: 1000 },
+        created: Date,
+        modified: Date,
+        pages: { type: Number, min: 1, max: 100000 },
+        language: { type: String, maxlength: 35 },
+        keywords: { type: String, maxlength: 1000 },
+      },
       data: { type: Buffer, select: false },
     },
     legacyId: {

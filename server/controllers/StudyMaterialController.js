@@ -261,13 +261,17 @@ function handleError(res, error, action) {
   if (error.statusCode === 400 || error.name === "ValidationError") {
     return res.status(400).json({ error: error.message });
   }
-  if (error.statusCode === 503 || error.statusCode === 502) {
+  if (error.statusCode === 503 || error.statusCode === 502 || error.statusCode === 413) {
     console.error(`${action} failed:`, error.message);
     const message = error.code === "AI_CAPACITY"
       ? "The AI service is temporarily busy. Your selections are still here; please try again shortly."
       : error.code === "AI_TIMEOUT"
         ? "AI generation took too long. Your selections are still here; please try again."
-        : error.message;
+        : error.code === "AI_REQUEST_TOO_LARGE"
+          ? "This note is still too large for Finnie to process at once. Split it into smaller notes and try again."
+          : error.code === "AI_UPSTREAM" || error.code === "AI_AUTH" || error.code === "AI_INVALID_REQUEST"
+            ? "Finnie could not generate insights right now. Please try again shortly."
+            : error.message;
     return res.status(error.statusCode).json({ error: message });
   }
   console.error(`${action} failed:`, error.message);
@@ -356,6 +360,29 @@ async function generateStudyGuide(req, res) {
     return res.status(200).json({ studyGuide });
   } catch (error) {
     return handleError(res, error, "generate note study guide");
+  }
+}
+
+async function generateNoteGlossary(req, res) {
+  if (!mongoose.isValidObjectId(req.params.noteId)) {
+    return res.status(400).json({ error: "Note ID is invalid." });
+  }
+  try {
+    const note = await Note.findOne({ _id: req.params.noteId, user: req.user._id })
+      .select("title content")
+      .lean();
+    if (!note) return res.status(404).json({ error: "Note not found." });
+    const { entries, sourceTruncated } = await AIStudyTools.generateGlossary(note);
+    return res.status(200).json({
+      glossary: {
+        noteId: String(note._id),
+        noteTitle: note.title,
+        entries,
+        sourceTruncated,
+      },
+    });
+  } catch (error) {
+    return handleError(res, error, "generate note glossary");
   }
 }
 
@@ -865,4 +892,4 @@ async function createMissedFlashcards(req, res) {
   return res.status(201).json({ material: serializeMaterial(material) });
 }
 
-module.exports = { generate, formatNote, generateStudyGuide, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards };
+module.exports = { generate, formatNote, generateStudyGuide, generateNoteGlossary, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards };

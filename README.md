@@ -52,9 +52,17 @@ The rich-text editor UI uses browser content editing in `NotesPage.jsx`; Editor.
 | dotenv | Environment variable loading |
 | Nodemon | Backend development process |
 
+### Document imports
+
+The notes importer converts PDF, DOCX, and PPTX files to sanitized editable HTML. TXT imports remain supported. Original uploads are retained on the note for download and visual reference. Parsing runs in a memory-limited worker with an 8 MB upload cap, ZIP decompression limits, a conversion timeout, and a per-user import rate limit. Generated HTML is allowlist-sanitized before preview and persistence; embedded images are subject to a strict aggregate size cap.
+
+Legacy DOC and PPT files require LibreOffice (`soffice`) on the server. Set `LIBREOFFICE_PATH` when the executable is not on `PATH`. Conversion runs headlessly in a temporary profile with a timeout and temporary-file cleanup. Without LibreOffice, the importer asks users to save the file as DOCX or PPTX.
+
+PDF import recovers document structure where possible, including reading order, columns, headings, lists, and tables; it is not pixel-perfect. Scanned PDFs without selectable text are rejected with an OCR notice because OCR is not enabled. PowerPoint slides are represented as separate flowing sections; animations, transitions, and absolute canvas layout are not retained. Unsupported or oversized embedded images and other parser limitations are reported as import warnings. No CDN resources are fetched during parsing.
+
 ### AI study tools
 
-Finnie and AI study-material generation use GroqCloud's OpenAI-compatible Chat Completions API through the shared server-side `GroqClient`. The API key is never sent to the browser. Requests retry transient rate-limit and upstream errors once against the same configured model; there is no model or provider fallback. The default model is `openai/gpt-oss-20b`; the server restricts model configuration to the GPT-OSS Free Plan models `openai/gpt-oss-20b` and `openai/gpt-oss-120b`.
+Finnie is the general-purpose AI assistant in Finote. It knows Finote's study tools, can use the student's saved notes, and searches public Wikipedia articles for relevant external information on general questions. Public-source links are included in answers; personal, note-specific, and Finote-specific prompts are not sent to that lookup. Finnie uses GroqCloud's OpenAI-compatible Chat Completions API through the shared server-side `GroqClient`. The API key is never sent to the browser. Requests retry transient rate-limit and upstream errors once against the same configured model; there is no model or provider fallback. The default model is `openai/gpt-oss-20b`; the server restricts model configuration to the GPT-OSS Free Plan models `openai/gpt-oss-20b` and `openai/gpt-oss-120b`.
 
 ### Authentication
 

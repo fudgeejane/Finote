@@ -7,7 +7,7 @@ export default function NotesPageSkeleton({ styles }) {
             role="status"
             aria-label="Loading notes"
             aria-busy="true"
-            className="mx-auto flex h-[calc(100dvh-140px)] min-h-[520px] w-full overflow-hidden [font-family:Inter,sans-serif] max-[1023px]:h-[calc(100dvh-140px)] max-[1023px]:min-h-[520px] max-[1023px]:gap-0 max-[639px]:-mx-4 max-[639px]:w-[calc(100%+2rem)] max-[639px]:h-[calc(100dvh-120px)] max-[639px]:min-h-0"
+            className="mx-auto flex h-[var(--workspace-page-height)] min-h-0 w-full overflow-hidden [font-family:Inter,sans-serif] md:h-[var(--workspace-page-height-md)] max-[1023px]:gap-0 max-[639px]:-mx-4 max-[639px]:w-[calc(100%+2rem)] max-[639px]:min-h-0"
         >
             <span className="sr-only">Loading notes…</span>
             <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)] gap-2.5 max-[1023px]:grid-cols-1 max-[1023px]:gap-0">

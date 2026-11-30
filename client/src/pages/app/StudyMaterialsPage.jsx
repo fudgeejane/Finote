@@ -8,7 +8,7 @@ import MockExamModal from "../../components/utils/study tools/MockExamModal";
 export default function StudyMaterialsPage({ type }) {
     const activeTab = type;
     const styles = Styling();
-    const { canCreate, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, generateMaterial, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools(activeTab);
+    const { canCreate, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, generateMaterial, initialNoteId, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools(activeTab);
     return (
         <div className={`mx-auto space-y-4 ${styles.primaryText}`}>
             <header className={`border-b pb-4 sm:pb-6 ${styles.border}`}>
@@ -197,6 +197,7 @@ export default function StudyMaterialsPage({ type }) {
                     <FlashCardModal
                         notes={notes}
                         notebooks={notebooks}
+                        initialNoteId={initialNoteId}
                         onClose={() => setModalOpen(false)}
                         onGenerate={(configuration) => generateMaterial(configuration, "flashcards")}
                     />
@@ -204,6 +205,7 @@ export default function StudyMaterialsPage({ type }) {
                     <MockExamModal
                         notes={notes}
                         notebooks={notebooks}
+                        initialNoteId={initialNoteId}
                         onClose={() => setModalOpen(false)}
                         onGenerate={(configuration) => generateMaterial(configuration, "mock-exams")}
                     />

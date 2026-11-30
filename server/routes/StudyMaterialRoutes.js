@@ -4,6 +4,7 @@ const {
   generate,
   formatNote,
   generateStudyGuide,
+  generateNoteGlossary,
   getById,
   list,
   remove,
@@ -28,6 +29,7 @@ router.get("/:materialId", getById);
 router.post("/generate", generate);
 router.post("/format-note", formatNote);
 router.get("/study-guide/:noteId", generateStudyGuide);
+router.get("/glossary/:noteId", generateNoteGlossary);
 router.get("/:materialId/progress", readProgress);
 router.put("/:materialId/progress", saveProgress);
 router.post("/:materialId/attempts", saveAttempt);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
 import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
@@ -11,6 +11,8 @@ export function useStudyTools(activeTab) {
     const { darkMode } = useDarkMode();
     const { user, apiRequest } = useAuth();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const initialNoteId = searchParams.get("noteId") || "";
     const skeletonFill = darkMode ? "bg-white/10" : "bg-gray-200";
     const [notes, setNotes] = useState([]);
     const [notebooks, setNotebooks] = useState([]);
@@ -74,6 +76,10 @@ export function useStudyTools(activeTab) {
                     setNotes(noteResponse.notes);
                     setDecks(deckResponse.materials);
                     setExams(examResponse.materials);
+                    if (initialNoteId) {
+                        if (noteResponse.notes.some((note) => note.id === initialNoteId)) setModalOpen(true);
+                        else toast.error("The selected note is no longer available. Choose a note to continue.");
+                    }
                 }
             } catch (error) {
                 if (active) setNotesError(error.message);
@@ -87,7 +93,7 @@ export function useStudyTools(activeTab) {
         };
         loadNotes();
         return () => { active = false; };
-    }, [apiRequest, user?.id]);
+    }, [apiRequest, initialNoteId, user?.id]);
 
     const generateMaterial = async (configuration, type) => {
         const { material } = await apiRequest("/study-materials/generate", {
@@ -121,5 +127,5 @@ export function useStudyTools(activeTab) {
     };
 
 
-    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, exams, generateMaterial, itemMenuRef, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
+    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, exams, generateMaterial, initialNoteId, itemMenuRef, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
 }

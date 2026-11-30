@@ -6,6 +6,7 @@ const tableUiSelectors = [
     "[data-note-table-action]",
     "[data-note-table-handle]",
 ];
+const formatBlockTags = new Set(["p", "h1", "h2", "h3", "blockquote", "pre"]);
 
 export const stripTableUi = (element) => {
     tableUiSelectors.forEach((selector) => {
@@ -30,6 +31,19 @@ export const cleanEditorHtml = (html) => {
     const element = document.createElement("div");
     element.innerHTML = html || "";
     stripTableUi(element);
+    element.querySelectorAll("[data-note-equation]").forEach((equation) => {
+        const placeholder = document.createElement("span");
+        placeholder.className = "note-equation";
+        placeholder.setAttribute("data-note-equation", "true");
+        placeholder.setAttribute("data-latex", equation.getAttribute("data-latex") || "");
+        placeholder.setAttribute(
+            "data-display-mode",
+            equation.getAttribute("data-display-mode") === "block" ? "block" : "inline"
+        );
+        placeholder.setAttribute("contenteditable", "false");
+        placeholder.textContent = placeholder.getAttribute("data-latex");
+        equation.replaceWith(placeholder);
+    });
     return element.innerHTML;
 };
 
@@ -253,6 +267,28 @@ export const indentBlock = (editor, outdent = false) => {
     const nextIndent = Math.max(0, currentIndent + (outdent ? -24 : 24));
     if (nextIndent === currentIndent) return false;
     block.style.marginInlineStart = `${nextIndent}px`;
+    return true;
+};
+
+export const formatSelectedListItemBlock = (editor, tag) => {
+    const normalizedTag = typeof tag === "string" ? tag.toLowerCase() : "";
+    const selectedElement = getSelectionElement();
+    if (!formatBlockTags.has(normalizedTag) || !selectedElement || !editor.contains(selectedElement)) {
+        return false;
+    }
+
+    const listItem = selectedElement.closest("li");
+    if (!listItem || !editor.contains(listItem)) return false;
+
+    const existingBlock = selectedElement.closest("p, h1, h2, h3, blockquote, pre, div");
+    if (existingBlock && listItem.contains(existingBlock)) return false;
+
+    const nestedLists = Array.from(listItem.children).filter((child) => child.matches("ul, ol"));
+    const block = document.createElement(normalizedTag);
+    Array.from(listItem.childNodes)
+        .filter((child) => !nestedLists.includes(child))
+        .forEach((child) => block.appendChild(child));
+    listItem.insertBefore(block, nestedLists[0] || null);
     return true;
 };
 

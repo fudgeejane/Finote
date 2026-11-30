@@ -28,6 +28,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Styling from "../components/theme/Styling";
 import { useAuth } from "../auth/AuthContext";
 import { useDarkMode } from "../components/theme/DarkModeContext";
@@ -132,8 +133,12 @@ export default function PrivateLayout() {
   const navigate = useNavigate();
   const { user, signOut, apiRequest } = useAuth();
   const { darkMode, toggleDarkMode } = useDarkMode();
+  const reduceMotion = useReducedMotion();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => window.matchMedia("(max-width: 767px)").matches
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem("finote-sidebar-collapsed") === "true"
   );
@@ -174,6 +179,13 @@ export default function PrivateLayout() {
   useEffect(() => {
     window.localStorage.setItem("finote-sidebar-collapsed", String(sidebarCollapsed));
   }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const viewport = window.matchMedia("(max-width: 767px)");
+    const updateViewport = (event) => setIsMobileViewport(event.matches);
+    viewport.addEventListener("change", updateViewport);
+    return () => viewport.removeEventListener("change", updateViewport);
+  }, []);
 
   const loadNotifications = useCallback(async () => {
     setNotificationsLoading(true);
@@ -420,11 +432,14 @@ export default function PrivateLayout() {
   // FIX 1: added `self-start` (and `md:self-start` for the mobile-open state)
   // so the flex container doesn't stretch the sidebar to the full page height.
   // That lets `sticky top-0 h-dvh` actually stay pinned while scrolling.
+  const sidebarInactive = isMobileViewport ? !mobileSidebarOpen : sidebarCollapsed;
   const sidebarClassName = mobileSidebarOpen
-    ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:w-56 md:shadow-none lg:w-64"
-    : sidebarCollapsed
-      ? "sticky top-0 hidden h-dvh self-start md:invisible md:flex md:w-0 md:border-0 md:p-0 md:z-30"
-      : "sticky top-0 hidden h-dvh self-start md:flex md:w-56 md:p-4 md:z-30 lg:w-64";
+    ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] translate-x-0 p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:translate-x-0 md:w-56 md:shadow-none lg:w-64"
+    : `fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] -translate-x-full p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:translate-x-0 md:shadow-none ${
+      sidebarCollapsed
+        ? "pointer-events-none md:w-0 md:border-0 md:p-0 md:opacity-0 md:pointer-events-none"
+        : "pointer-events-none md:pointer-events-auto md:w-56 md:p-4 md:opacity-100 lg:w-64"
+    }`;
 
   return (
     // FIX 2: `overflow-x-hidden` -> `overflow-x-clip`.
@@ -432,25 +447,34 @@ export default function PrivateLayout() {
     // `position: sticky` relative to the viewport. `clip` clips overflow
     // without creating a scroll container.
     <div className={`flex min-h-dvh overflow-x-clip ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
-      {mobileSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] md:hidden"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setMobileSidebarOpen(false);
-              mobileSidebarTriggerRef.current?.focus();
-            }
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {mobileSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
+            className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] md:hidden"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setMobileSidebarOpen(false);
+                mobileSidebarTriggerRef.current?.focus();
+              }
+            }}
+          />
+        )}
+      </AnimatePresence>
       <aside
         ref={sidebarRef}
         id="app-sidebar"
         role={mobileSidebarOpen ? "dialog" : undefined}
         aria-label="Main navigation"
         aria-modal={mobileSidebarOpen || undefined}
-        className={`flex min-w-0 shrink-0 flex-col overflow-visible border-r ${styles.headerBg} ${styles.border} transition-[width,padding,transform] duration-300 ease-in-out motion-reduce:transition-none ${sidebarClassName}`}
+        aria-hidden={sidebarInactive}
+        inert={sidebarInactive}
+        style={{ backgroundColor: darkMode ? "#121212" : "#ffffff" }}
+        className={`flex min-w-0 shrink-0 flex-col overflow-visible border-r ${styles.headerBg} ${styles.border} transition-[width,padding,transform,opacity] duration-200 ease-out motion-reduce:transition-none ${sidebarClassName}`}
       >
         <div className="mb-6 flex shrink-0 items-center justify-between gap-2">
           <Link to="/dashboard" aria-label="Finote dashboard" className="flex h-10 min-w-0 items-center justify-start gap-2">
@@ -542,13 +566,13 @@ export default function PrivateLayout() {
                     zIndex: 10000,
                     ...notificationsPosition,
                   }}
-                  className={`fixed flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
+                  className={`fixed flex min-h-[min(18rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
                 >
-                  <div className={`flex items-center justify-between border-b px-4 py-3 ${styles.border}`}>
+                  <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 ${styles.border}`}>
                     <p className="font-semibold">Notifications</p>
                     {unreadCount > 0 && <button type="button" className={`text-xs ${styles.blueText}`} onClick={async () => { try { const result = await apiRequest("/notifications/all/read", { method: "PATCH", body: "{}" }); setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); setUnreadCount(result.unreadCount); } catch { loadNotifications(); } }}>Mark all read</button>}
                   </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" aria-live="polite">
                     {notificationsLoading && notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>Loading notifications…</p> : notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>You’re all caught up.</p> : notifications.map((item) => <button key={item._id} type="button" onClick={() => markNotificationRead(item)} className={`block w-full border-b px-4 py-3 text-left last:border-0 ${styles.border} ${styles.secondaryBgHover} ${!item.readAt ? "bg-blue-500/5" : ""}`}>
                       <span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-blue-500"}`} aria-hidden="true" /><span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className={`mt-0.5 block text-xs ${styles.sidebarMutedText}`}>{item.message}</span><time className={`mt-1 block text-[10px] ${styles.sidebarMutedText}`} dateTime={item.createdAt || item.occurredAt}>{formatNotificationTime(item.createdAt || item.occurredAt, notificationClock)}</time></span></span>
                     </button>)}
@@ -797,7 +821,15 @@ export default function PrivateLayout() {
             </button>
           )}
         </div>
-        <div className="mx-auto w-full  px-4 py-4 sm:px-6 md:px-8">
+        <div
+          style={{
+            "--workspace-page-height": "calc(100dvh - 5rem)",
+            "--workspace-page-height-md": sidebarCollapsed
+              ? "calc(100dvh - 5rem)"
+              : "calc(100dvh - 2rem)",
+          }}
+          className="mx-auto min-h-0 w-full p-4"
+        >
           <Outlet />
         </div>
       </main>

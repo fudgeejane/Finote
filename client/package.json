@@ -19,6 +19,8 @@
     "@vaadin/rich-text-editor": "^25.3.7",
     "docx": "^9.16.1",
     "dom": "^0.0.3",
+    "highlight.js": "^11.12.0",
+    "katex": "^0.19.1",
     "libphonenumber-js": "^1.13.17",
     "lucide-react": "^1.76.0",
     "motion": "^14.14.0",

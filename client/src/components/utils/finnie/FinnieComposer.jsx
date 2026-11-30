@@ -13,7 +13,7 @@ export default function FinnieComposer({
     return (
         <div className={`border-t px-[clamp(14px,4vw,42px)] pb-[calc(13px+env(safe-area-inset-bottom))] pt-3 max-[1023px]:px-2.5 max-[1023px]:pb-[calc(10px+env(safe-area-inset-bottom))] ${styles.border} ${styles.secondaryBg}`}>
             <form
-                className={`mx-auto flex w-full max-w-[760px] items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm transition-all focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 focus-within:shadow-lg focus-within:shadow-blue-500/10 max-[1023px]:px-2.5 ${styles.border} ${styles.finnieSidebarBg}`}
+                className={`mx-auto flex w-full max-w-[760px] items-center gap-2 rounded-xl border px-3 py-2 shadow-sm transition-all focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 focus-within:shadow-lg focus-within:shadow-blue-500/10 max-[1023px]:px-2.5 ${styles.border} ${styles.finnieSidebarBg}`}
                 onSubmit={onSubmit}
             >
                 <label className="sr-only" htmlFor="finnie-message">Ask Finnie about your notes or Finote</label>

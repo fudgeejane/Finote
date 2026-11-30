@@ -25,6 +25,7 @@ let secondToken;
 let notebook;
 let firstNote;
 const originalGenerate = AIStudyTools.generateStudyMaterial;
+const originalGenerateGlossary = AIStudyTools.generateGlossary;
 const originalEvaluateRecallAnswer = AIStudyTools.evaluateRecallAnswer;
 
 async function createUser(email) {
@@ -87,6 +88,7 @@ before(async () => {
 
 beforeEach(async () => {
   AIStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.generateGlossary = originalGenerateGlossary;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
   await StudyMaterial.deleteMany({});
   await StudyProgress.deleteMany({});
@@ -108,6 +110,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   AIStudyTools.generateStudyMaterial = originalGenerate;
+  AIStudyTools.generateGlossary = originalGenerateGlossary;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
 });
 
@@ -119,6 +122,43 @@ after(async () => {
   }
   await mongoose.disconnect();
   if (mongo) await mongo.stop();
+});
+
+test("generates a selected-note-only glossary with the stable Finnie Insights response shape", async () => {
+  let source;
+  AIStudyTools.generateGlossary = async (note) => {
+    source = note;
+    return { entries: [{ term: "Cell", definition: "The basic unit of life." }], sourceTruncated: true };
+  };
+
+  const response = await request(`/api/study-materials/glossary/${firstNote._id}`, firstToken);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.glossary, {
+    noteId: String(firstNote._id),
+    noteTitle: "Cell structure",
+    entries: [{ term: "Cell", definition: "The basic unit of life." }],
+    sourceTruncated: true,
+  });
+  assert.equal(source.content, firstNote.content);
+
+  const inaccessible = await request(`/api/study-materials/glossary/${firstNote._id}`, secondToken);
+  assert.equal(inaccessible.status, 404);
+});
+
+test("turns an upstream token-budget rejection into a retryable Finnie Insight error", async () => {
+  AIStudyTools.generateGlossary = async () => {
+    const error = new Error("Groq API returned HTTP 413: Request too large for model.");
+    error.statusCode = 413;
+    error.code = "AI_REQUEST_TOO_LARGE";
+    throw error;
+  };
+
+  const response = await request(`/api/study-materials/glossary/${firstNote._id}`, firstToken);
+
+  assert.equal(response.status, 413);
+  assert.match(response.body.error, /too large for Finnie to process/);
+  assert.doesNotMatch(response.body.error, /Groq API|organization|TPM/);
 });
 
 test("generates and persists owner-scoped mock exams with validated questions", async () => {

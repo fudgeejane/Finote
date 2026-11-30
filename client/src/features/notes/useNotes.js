@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
 import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
 import {
     clearListItemIndent,
     cleanEditorHtml,
+    formatSelectedListItemBlock,
     getSelectedListItems,
     getActiveCell,
     getActiveListItem,
@@ -16,6 +18,13 @@ import {
     syncListStyles,
     textFromHtml,
 } from "../../components/utils/notes/noteEditorUtils";
+import { compareNotesNewestFirst } from "./noteOrdering";
+import {
+    createEquationPlaceholder,
+    renderNoteEquations,
+    validateEquation,
+} from "../../components/utils/notes/noteEquationUtils";
+import { highlightEditorCodeBlocks } from "../../utils/codeHighlighting";
 
 const typingInputTypes = new Set([
     "insertText",
@@ -25,8 +34,6 @@ const typingInputTypes = new Set([
     "deleteContentBackward",
     "deleteContentForward",
 ]);
-
-const formatPainterCursor = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m14 6 4 4M3 21l5.2-1.1a2 2 0 0 0 1-.5L21 7.6a2 2 0 0 0-2.8-2.8L6.4 16.6a2 2 0 0 0-.5 1L5 23" fill="#f8fafc" stroke="#111827" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}") 3 20, copy`;
 
 const isSimpleTable = (table) =>
     Array.from(table.rows).every((row) =>
@@ -53,17 +60,9 @@ const getResizeBoundary = (table, clientX) => {
     return closestIndex;
 };
 
-const compareNotesByCreatedAt = (left, right) => {
-    const leftCreatedAt = Date.parse(left.createdAt ?? "");
-    const rightCreatedAt = Date.parse(right.createdAt ?? "");
-    const leftOrder = Number.isFinite(leftCreatedAt) ? leftCreatedAt : Number.POSITIVE_INFINITY;
-    const rightOrder = Number.isFinite(rightCreatedAt) ? rightCreatedAt : Number.POSITIVE_INFINITY;
-    return leftOrder - rightOrder;
-};
-
 const sanitizeFormattedHtml = (html) => {
     const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
-    const allowed = new Set(["H1", "H2", "H3", "P", "BR", "STRONG", "B", "EM", "I", "U", "OL", "UL", "LI", "BLOCKQUOTE"]);
+    const allowed = new Set(["H1", "H2", "H3", "P", "BR", "STRONG", "B", "EM", "I", "U", "OL", "UL", "LI", "BLOCKQUOTE", "PRE", "CODE"]);
     const cleanNode = (node) => {
         Array.from(node.children).forEach(cleanNode);
         if (node !== parsed.body && !allowed.has(node.tagName)) {
@@ -87,7 +86,6 @@ const syncColGroup = (table) => {
             if (cellTag === "th") {
                 cell.scope = "col";
                 cell.textContent = `Header ${row.cells.length + 1}`;
-                cell.style.backgroundColor = getTableHeaderColor(table);
             } else {
                 cell.innerHTML = "<br>";
             }
@@ -124,18 +122,60 @@ const syncColGroup = (table) => {
     });
 };
 
-const getTableHeaderColor = (table) => {
-    const header = table.tHead?.rows[0]?.cells[0];
-    return header?.style.backgroundColor || table.dataset.noteHeaderColor || "#dbeafe";
+const setTableCellTag = (cell, tagName, scope) => {
+    let target = cell;
+    if (cell.tagName.toLowerCase() !== tagName) {
+        target = document.createElement(tagName);
+        Array.from(cell.attributes).forEach((attribute) => {
+            if (attribute.name !== "scope" && attribute.name !== "data-note-table-header") {
+                target.setAttribute(attribute.name, attribute.value);
+            }
+        });
+        target.innerHTML = cell.innerHTML;
+        cell.replaceWith(target);
+    }
+
+    if (scope) target.scope = scope;
+    else target.removeAttribute("scope");
+    if (tagName === "th") target.dataset.noteTableHeader = "true";
+    else delete target.dataset.noteTableHeader;
+    target.style.removeProperty("background-color");
+    return target;
 };
 
-const colorToHex = (color) => {
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-    const values = color.match(/\d+/g);
-    if (!values || values.length < 3) return "#dbeafe";
-    return `#${values.slice(0, 3).map((value) =>
-        Number(value).toString(16).padStart(2, "0")
-    ).join("")}`;
+const syncTableHeaders = (table) => {
+    const headerColumn = table.dataset.noteHeaderColumn === "true";
+    table.removeAttribute("data-note-header-color");
+    Array.from(table.rows).forEach((row) => {
+        const isHeaderRow = row.parentElement.tagName === "THEAD";
+        Array.from(row.cells).forEach((cell, index) => {
+            cell.style.removeProperty("background-color");
+            const isHeaderCell = isHeaderRow || (headerColumn && index === 0) || cell.tagName === "TH";
+            if (isHeaderCell) {
+                const scope = isHeaderRow
+                    ? "col"
+                    : headerColumn && index === 0
+                        ? "row"
+                        : cell.getAttribute("scope");
+                setTableCellTag(cell, "th", scope);
+            } else if (cell.tagName !== "TD") {
+                const td = document.createElement("td");
+                Array.from(cell.attributes).forEach((attribute) => {
+                    if (attribute.name !== "scope" && attribute.name !== "data-note-table-header") {
+                        td.setAttribute(attribute.name, attribute.value);
+                    }
+                });
+                td.innerHTML = cell.innerHTML;
+                cell.replaceWith(td);
+            } else {
+                cell.removeAttribute("scope");
+                delete cell.dataset.noteTableHeader;
+            }
+        });
+    });
+    Array.from(getColGroup(table)?.children ?? []).forEach((column) => {
+        column.removeAttribute("data-note-column-color");
+    });
 };
 
 const insertRow = (table, at) => {
@@ -153,7 +193,6 @@ const insertRow = (table, at) => {
         if (isHeader) {
             cell.scope = "col";
             cell.textContent = `Header ${columnIndex + 1}`;
-            cell.style.backgroundColor = getTableHeaderColor(table);
         } else {
             cell.innerHTML = "<br>";
         }
@@ -186,7 +225,6 @@ const insertColumn = (table, at) => {
         if (isHeader) {
             cell.scope = "col";
             cell.textContent = `Header ${index + 1}`;
-            cell.style.backgroundColor = getTableHeaderColor(table);
         } else {
             cell.innerHTML = "<br>";
         }
@@ -245,44 +283,45 @@ const canMoveCell = (table, axis, index, direction) => {
 };
 
 const toggleHeaderRow = (table) => {
-    const headerColor = getTableHeaderColor(table);
-    table.dataset.noteHeaderColor = headerColor;
     if (table.tHead) {
         const head = table.tHead;
         let body = table.tBodies[0] ?? table.createTBody();
         Array.from(head.rows).reverse().forEach((row) => {
-            Array.from(row.cells).forEach((cell) => {
-                const td = document.createElement("td");
-                td.innerHTML = cell.innerHTML;
-                td.style.cssText = cell.style.cssText;
-                cell.replaceWith(td);
+            Array.from(row.cells).forEach((cell, index) => {
+                if (table.dataset.noteHeaderColumn !== "true" || index !== 0) {
+                    setTableCellTag(cell, "td");
+                }
             });
             body.insertBefore(row, body.firstChild);
         });
         head.remove();
+        syncTableHeaders(table);
         return false;
     }
 
     const body = table.tBodies[0];
     if (!body?.rows.length) return false;
     const head = table.createTHead();
-    const row = body.rows[0];
-    Array.from(row.cells).forEach((cell, index) => {
-        const th = document.createElement("th");
-        th.scope = "col";
-        th.innerHTML = cell.innerHTML;
-        th.style.cssText = cell.style.cssText;
-        if (!th.textContent.trim()) th.textContent = `Header ${index + 1}`;
-        if (!th.style.backgroundColor) th.style.backgroundColor = headerColor;
-        cell.replaceWith(th);
-    });
-    head.append(row);
+    head.append(body.rows[0]);
+    syncTableHeaders(table);
+    return true;
+};
+
+const toggleHeaderColumn = (table) => {
+    if (table.dataset.noteHeaderColumn === "true") {
+        delete table.dataset.noteHeaderColumn;
+        syncTableHeaders(table);
+        return false;
+    }
+    table.dataset.noteHeaderColumn = "true";
+    syncTableHeaders(table);
     return true;
 };
 
 const ensureTableControls = (wrapper) => {
     const table = wrapper.querySelector("table");
     if (!table || !isSimpleTable(table)) return;
+    syncTableHeaders(table);
     if (!table.rows.length) {
         const row = table.createTBody().insertRow();
         const columnCount = Math.max(getColGroup(table)?.children.length ?? 0, 1);
@@ -321,23 +360,6 @@ const ensureTableControls = (wrapper) => {
         cell.append(handle);
     });
 
-    const actions = document.createElement("div");
-    actions.className = "note-table-actions";
-    actions.setAttribute("contenteditable", "false");
-    actions.setAttribute("role", "toolbar");
-    actions.setAttribute("aria-label", "Table row and column actions");
-    [
-        ["row", "Add row"],
-        ["column", "Add column"],
-    ].forEach(([action, label]) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.noteTableAction = action;
-        button.setAttribute("aria-label", label);
-        button.title = label;
-        actions.append(button);
-    });
-    wrapper.append(actions);
 };
 
 const enhanceTables = (editor) => {
@@ -368,11 +390,12 @@ export function useNotes() {
     const notebookId = searchParams.get("notebookId");
     const requestedNoteId = searchParams.get("noteId");
     const editorRef = useRef(null);
-    const textColorMenuRef = useRef(null);
     const tableToolbarRef = useRef(null);
     const tableHandleMenuRef = useRef(null);
     const activeTableRef = useRef(null);
     const editorSelectionRef = useRef(null);
+    const selectedImageRef = useRef(null);
+    const selectedEquationRef = useRef(null);
     const editorHistoryRef = useRef({});
     const noteVersionsRef = useRef(new Map());
     const persistedNotesRef = useRef(new Map());
@@ -393,10 +416,7 @@ export function useNotes() {
     const [deleteId, setDeleteId] = useState(null);
     const [mobileNotesOpen, setMobileNotesOpen] = useState(false);
     const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
-    const [textColor, setTextColor] = useState("#1f2937");
-    const [textColorOpen, setTextColorOpen] = useState(false);
-    const [formatPainterActive, setFormatPainterActive] = useState(false);
-    const formatPainterStyleRef = useRef(null);
+    const [highlightToolActive, setHighlightToolActive] = useState(false);
     const [activeTable, setActiveTable] = useState(null);
     const [tableHandleMenu, setTableHandleMenu] = useState(null);
     const [loadedNotebookKey, setLoadedNotebookKey] = useState(undefined);
@@ -409,12 +429,8 @@ export function useNotes() {
     const [savingNoteCount, setSavingNoteCount] = useState(0);
     const [savingBeforeNavigation, setSavingBeforeNavigation] = useState(false);
     const [navigationSaveError, setNavigationSaveError] = useState("");
-    const [, setExportStatus] = useState("");
     const [formattingNote, setFormattingNote] = useState(false);
     const [formatStatus, setFormatStatus] = useState("");
-    const [exportMenuOpen, setExportMenuOpen] = useState(false);
-    const exportMenuRef = useRef(null);
-    const exportButtonRef = useRef(null);
     const blocker = useBlocker(({ currentLocation, nextLocation }) =>
         hasUnsavedChangesRef.current &&
         (
@@ -493,9 +509,12 @@ export function useNotes() {
                 setUnsavedNoteIds(new Set());
                 hasUnsavedChangesRef.current = false;
                 setHasUnsavedChanges(false);
-                const orderedNotes = [...loadedNotes].sort(compareNotesByCreatedAt);
+                const orderedNotes = [...loadedNotes].sort(compareNotesNewestFirst);
                 setNotes(orderedNotes);
-                setActiveId(loadedNotes.some((note) => note.id === requestedNoteId) ? requestedNoteId : orderedNotes[0]?.id ?? null);
+                const selectedNote = orderedNotes.find((note) => note.id === requestedNoteId) ??
+                    orderedNotes[0] ??
+                    null;
+                setActiveId(selectedNote?.id ?? null);
             } catch (error) {
                 if (active) setSaveError(error.message);
             } finally {
@@ -553,73 +572,7 @@ export function useNotes() {
         return () => document.removeEventListener("keydown", handleKey);
     }, [mobileNotesOpen]);
 
-    useEffect(() => {
-        if (!textColorOpen) return undefined;
-        const closeOnOutsideClick = (event) => {
-            if (!textColorMenuRef.current?.contains(event.target)) setTextColorOpen(false);
-        };
-        const closeOnEscape = (event) => {
-            if (event.key === "Escape") setTextColorOpen(false);
-        };
-        document.addEventListener("pointerdown", closeOnOutsideClick);
-        document.addEventListener("keydown", closeOnEscape);
-        return () => {
-            document.removeEventListener("pointerdown", closeOnOutsideClick);
-            document.removeEventListener("keydown", closeOnEscape);
-        };
-    }, [textColorOpen]);
-
-    useEffect(() => {
-        const editor = editorRef.current;
-        if (!editor) return undefined;
-        if (formatPainterActive) {
-            editor.dataset.formatPainter = "active";
-            editor.style.cursor = formatPainterCursor;
-        } else if (editor.dataset.formatPainter) {
-            delete editor.dataset.formatPainter;
-            editor.style.cursor = "";
-        }
-        return () => {
-            if (editor.dataset.formatPainter) {
-                delete editor.dataset.formatPainter;
-                editor.style.cursor = "";
-            }
-        };
-    }, [formatPainterActive, activeId]);
-
-    useEffect(() => {
-        if (!formatPainterActive) return undefined;
-        const cancelOnEscape = (event) => {
-            if (event.key === "Escape") {
-                setFormatPainterActive(false);
-                formatPainterStyleRef.current = null;
-            }
-        };
-        document.addEventListener("keydown", cancelOnEscape);
-        return () => document.removeEventListener("keydown", cancelOnEscape);
-    }, [formatPainterActive]);
-
-    useEffect(() => {
-        if (!exportMenuOpen) return undefined;
-        window.requestAnimationFrame(() => document.querySelector('[data-notes-toolbar-menu="export"] [role="menuitem"]')?.focus());
-        const closeOnOutsideClick = (event) => {
-            if (!exportMenuRef.current?.contains(event.target)) setExportMenuOpen(false);
-        };
-        const closeOnEscape = (event) => {
-            if (event.key === "Escape") {
-                setExportMenuOpen(false);
-                exportButtonRef.current?.focus();
-            }
-        };
-        document.addEventListener("pointerdown", closeOnOutsideClick);
-        document.addEventListener("keydown", closeOnEscape);
-        return () => {
-            document.removeEventListener("pointerdown", closeOnOutsideClick);
-            document.removeEventListener("keydown", closeOnEscape);
-        };
-    }, [exportMenuOpen]);
-
-    const visibleNotes = [...notes].sort(compareNotesByCreatedAt).filter((note) =>
+    const visibleNotes = [...notes].sort(compareNotesNewestFirst).filter((note) =>
         `${note.title} ${textFromHtml(note.content)}`.toLowerCase().includes(query.toLowerCase())
     );
     const activeNote = notes.find((note) => note.id === activeId) ?? null;
@@ -717,6 +670,7 @@ export function useNotes() {
             }
             editorRef.current.innerHTML = formattedHtml;
             enhanceTables(editorRef.current);
+            highlightEditorCodeBlocks(editorRef.current);
             const range = document.createRange();
             range.selectNodeContents(editorRef.current);
             range.collapse(false);
@@ -830,6 +784,8 @@ export function useNotes() {
             setTableHandleMenu(null);
             editorRef.current.innerHTML = activeNote.content;
             enhanceTables(editorRef.current);
+            renderNoteEquations(editorRef.current);
+            highlightEditorCodeBlocks(editorRef.current);
         }
     }, [activeId, activeNote, loading]);
 
@@ -903,6 +859,7 @@ export function useNotes() {
         history.stack[history.index] = content;
         editor.innerHTML = content;
         enhanceTables(editor);
+        renderNoteEquations(editor);
         const range = document.createRange();
         range.selectNodeContents(editor);
         range.collapse(false);
@@ -912,6 +869,9 @@ export function useNotes() {
         history.lastInputAt = 0;
         updateActiveNote({ content });
     };
+
+    const undoNote = () => restoreEditorHistory(false);
+    const redoNote = () => restoreEditorHistory(true);
 
     const createNote = async () => {
         if (!notebookId) {
@@ -939,15 +899,20 @@ export function useNotes() {
         }
     };
 
-    const exportNote = async (format) => {
-        if (!activeNote) return;
-        const printWindow = format === "pdf" ? window.open("", "_blank") : null;
-        if (format === "pdf" && !printWindow) { setExportStatus("Allow pop-ups to print this note or save it as PDF."); return; }
-        setExportStatus("Preparing export…");
+    const exportNote = async (format, noteId = activeNote?.id) => {
+        if (!noteId) return;
+        let printWindow = null;
         try {
-            let note = latestNotesRef.current.find((item) => item.id === activeNote.id);
-            if (note && editorRef.current) note = { ...note, content: cleanEditorHtml(editorRef.current.innerHTML) };
+            let note = latestNotesRef.current.find((item) => item.id === noteId);
+            if (note && note.id === activeId && editorRef.current) note = { ...note, content: cleanEditorHtml(editorRef.current.innerHTML) };
             if (!note) throw new Error("Saved note content is not available yet.");
+            if (format === "pdf") {
+                printWindow = window.open("", "_blank");
+                if (!printWindow) {
+                    toast.error("Allow pop-ups to print this note or save it as PDF.");
+                    return;
+                }
+            }
             const doc = new DOMParser().parseFromString(note.content || "", "text/html");
             doc.querySelectorAll("script,style,iframe,object,embed,form,button,svg,math,link,meta,.note-table-actions,.note-table-row-handle,.note-table-column-handle,.note-table-resizer").forEach((node) => node.remove());
             doc.querySelectorAll("*").forEach((node) => {
@@ -962,7 +927,7 @@ export function useNotes() {
                 printWindow.document.close();
                 printWindow.focus();
                 printWindow.print();
-                setExportStatus("In the print dialog, choose Save as PDF to download a PDF.");
+                toast("In the print dialog, choose Save as PDF to download a PDF.");
             } else {
                 const { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import("docx");
                 const inline = (node, inherited = {}) => [...node.childNodes].flatMap((child) => {
@@ -985,9 +950,12 @@ export function useNotes() {
                 const url = URL.createObjectURL(blob);
                 const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${safeTitle}.docx`; anchor.click();
                 window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-                setExportStatus("Word document downloaded.");
+                toast.success("Word document downloaded.");
             }
-        } catch (error) { printWindow?.close(); setExportStatus(error.message); }
+        } catch (error) {
+            printWindow?.close();
+            toast.error(error.message || "Could not export this note.");
+        }
     };
 
     const deleteNote = async () => {
@@ -1001,20 +969,154 @@ export function useNotes() {
             persistedNotesRef.current.delete(deleteId);
             updateUnsavedState(deleteId, false);
             delete editorHistoryRef.current[deleteId];
-            if (activeId === deleteId) setActiveId(remaining[0]?.id ?? null);
+            if (activeId === deleteId) {
+                const orderedRemaining = [...remaining].sort(compareNotesNewestFirst);
+                setActiveId(orderedRemaining[0]?.id ?? null);
+            }
             setDeleteId(null);
         } catch (error) {
             setSaveError(error.message);
         }
     };
 
+    const applyImageAlignment = (image, alignment) => {
+        image.style.display = alignment === "center" ? "block" : "inline-block";
+        image.style.float = alignment === "left" || alignment === "right" ? alignment : "none";
+        image.style.marginInlineStart = alignment === "center" ? "auto" : alignment === "right" ? "1rem" : "0";
+        image.style.marginInlineEnd = alignment === "center" ? "auto" : alignment === "left" ? "1rem" : "0";
+    };
+
     const applyFormat = (command, value = null) => {
         const editor = editorRef.current;
         if (!editor || !activeNote) return;
+        const imageAlignment = {
+            justifyLeft: "left",
+            justifyCenter: "center",
+            justifyRight: "right",
+        }[command];
+        const selectedImage = selectedImageRef.current;
+        if (imageAlignment && selectedImage?.isConnected && editor.contains(selectedImage)) {
+            applyImageAlignment(selectedImage, imageAlignment);
+            saveEditorChange(editor.innerHTML);
+            return;
+        }
         editor.focus();
-        document.execCommand(command, false, value);
+        const savedRange = editorSelectionRef.current;
+        const selection = window.getSelection();
+        if (savedRange && editor.contains(savedRange.commonAncestorContainer) && selection) {
+            selection.removeAllRanges();
+            selection.addRange(savedRange);
+        }
+        const blockFormattedInListItem = command === "formatBlock" &&
+            formatSelectedListItemBlock(editor, value);
+        if (!blockFormattedInListItem) {
+            document.execCommand(command, false, value);
+        }
         syncListStyles(editor);
         saveEditorChange(editor.innerHTML);
+    };
+
+    const applyTextColor = (color) => {
+        const editor = editorRef.current;
+        const range = editorSelectionRef.current?.cloneRange();
+        const allowedColors = new Set(["default", "green", "orange", "yellow", "red", "blue", "gray", "purple"]);
+        if (!editor || !activeNote || !allowedColors.has(color) ||
+            !range || range.collapsed || !editor.contains(range.commonAncestorContainer)) return;
+
+        const startContainer = range.startContainer;
+        const startOffset = range.startOffset;
+        const endContainer = range.endContainer;
+        const endOffset = range.endOffset;
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, {
+            acceptNode: (node) => {
+                const parent = node.parentElement;
+                const isEditorUi = parent?.closest(
+                    '[contenteditable="false"], .note-table-actions, [data-note-table-handle], .note-table-resizer'
+                );
+                return !isEditorUi && range.intersectsNode(node) && node.textContent.length
+                    ? NodeFilter.FILTER_ACCEPT
+                    : NodeFilter.FILTER_REJECT;
+            },
+        });
+        const textNodes = [];
+        while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+        const wrappers = [];
+        for (const node of textNodes.reverse()) {
+            const nodeStartOffset = node === startContainer ? startOffset : 0;
+            const nodeEndOffset = node === endContainer ? endOffset : node.textContent.length;
+            if (nodeStartOffset >= nodeEndOffset) continue;
+
+            const selectedText = document.createRange();
+            selectedText.setStart(node, nodeStartOffset);
+            selectedText.setEnd(node, nodeEndOffset);
+            const wrapper = document.createElement("span");
+            wrapper.dataset.noteTextColor = color;
+            wrapper.append(selectedText.extractContents());
+            selectedText.insertNode(wrapper);
+            wrappers.push(wrapper);
+        }
+
+        if (!wrappers.length) return;
+        editor.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        const caret = document.createRange();
+        caret.setStartAfter(wrappers[0]);
+        caret.collapse(true);
+        selection?.removeAllRanges();
+        selection?.addRange(caret);
+        rememberEditorSelection();
+        saveEditorChange(editor.innerHTML);
+    };
+
+    const getSelectedEquation = () => {
+        const equation = selectedEquationRef.current;
+        if (!equation?.isConnected || !editorRef.current?.contains(equation)) return null;
+        return {
+            latex: equation.getAttribute("data-latex") || "",
+            displayMode: equation.getAttribute("data-display-mode") === "block",
+        };
+    };
+
+    const saveEquation = (latex, displayMode) => {
+        const editor = editorRef.current;
+        if (!editor || !activeNote) return "Select a note before adding an equation.";
+        const validationError = validateEquation(latex);
+        if (validationError) return validationError;
+
+        let equation = selectedEquationRef.current;
+        if (!equation?.isConnected || !editor.contains(equation)) equation = null;
+        if (!equation) {
+            equation = createEquationPlaceholder(latex.trim(), displayMode);
+            const selection = window.getSelection();
+            const savedRange = editorSelectionRef.current;
+            editor.focus();
+            if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+                selection?.removeAllRanges();
+                selection?.addRange(savedRange.cloneRange());
+            }
+            const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+            if (range && editor.contains(range.commonAncestorContainer)) {
+                range.deleteContents();
+                range.insertNode(equation);
+                range.setStartAfter(equation);
+                range.collapse(true);
+                selection?.removeAllRanges();
+                selection?.addRange(range);
+            } else {
+                editor.append(equation);
+            }
+        } else {
+            equation.setAttribute("data-latex", latex.trim());
+            equation.setAttribute("data-display-mode", displayMode ? "block" : "inline");
+        }
+
+        selectedEquationRef.current = equation;
+        renderNoteEquations(editor);
+        editor.focus();
+        rememberEditorSelection();
+        saveEditorChange(editor.innerHTML);
+        return "";
     };
 
     const rememberEditorSelection = () => {
@@ -1028,111 +1130,38 @@ export function useNotes() {
         }
     };
 
-    const toggleFormatPainter = () => {
-        if (formatPainterActive) {
-            setFormatPainterActive(false);
-            formatPainterStyleRef.current = null;
-            return;
+    const handleEditorMouseUp = (event) => {
+        const target = event?.target;
+        const selectedEquation = target instanceof Element
+            ? target.closest("[data-note-equation]")
+            : null;
+        selectedEquationRef.current = selectedEquation && editorRef.current?.contains(selectedEquation)
+            ? selectedEquation
+            : null;
+        if (target instanceof HTMLImageElement && editorRef.current?.contains(target)) {
+            selectedImageRef.current = target;
+            const editorContent = cleanEditorHtml(editorRef.current.innerHTML);
+            if (editorContent !== activeNote?.content) saveEditorChange(editorContent);
+        } else {
+            selectedImageRef.current = null;
         }
-
-        const editor = editorRef.current;
-        const selection = window.getSelection();
-        let selectedRange = editorSelectionRef.current ??
-            (selection?.rangeCount ? selection.getRangeAt(0) : null);
-        if (!editor || !selectedRange ||
-            !editor.contains(selectedRange.commonAncestorContainer)) return;
-
-        if (selectedRange.collapsed && selectedRange.startContainer.nodeType === Node.TEXT_NODE) {
-            const sourceTextNode = selectedRange.startContainer;
-            const sourceText = sourceTextNode.textContent;
-            const caret = selectedRange.startOffset;
-            let start = caret;
-            let end = caret;
-            while (start > 0 && /[\p{L}\p{N}_]/u.test(sourceText[start - 1])) start -= 1;
-            while (end < sourceText.length && /[\p{L}\p{N}_]/u.test(sourceText[end])) end += 1;
-            if (start < end) {
-                selectedRange = document.createRange();
-                selectedRange.setStart(sourceTextNode, start);
-                selectedRange.setEnd(sourceTextNode, end);
-            }
-        }
-
-        const sourceNode = selectedRange.startContainer.nodeType === Node.ELEMENT_NODE
-            ? selectedRange.startContainer
-            : selectedRange.startContainer.parentElement;
-        const sourceElement = sourceNode?.closest?.("span, strong, b, em, i, u, mark, a, p, li, h1, h2, h3") ?? sourceNode;
-        if (!sourceElement) return;
-        const computed = window.getComputedStyle(sourceElement);
-        formatPainterStyleRef.current = {
-            color: computed.color,
-            backgroundColor: computed.backgroundColor,
-            fontWeight: computed.fontWeight,
-            fontStyle: computed.fontStyle,
-            textDecoration: computed.textDecorationLine,
-            fontFamily: computed.fontFamily,
-            fontSize: computed.fontSize,
-        };
-        editorSelectionRef.current = selectedRange.cloneRange();
-        setFormatPainterActive(true);
+        rememberEditorSelection();
+        if (highlightToolActive) highlightSelection();
     };
 
-    const handleEditorMouseUp = () => {
+    const handleEditorKeyUp = () => {
         rememberEditorSelection();
-        if (!formatPainterActive || !formatPainterStyleRef.current) return;
-
-        const editor = editorRef.current;
-        const selection = window.getSelection();
-        if (!editor || !selection?.rangeCount || selection.isCollapsed) return;
-        const range = selection.getRangeAt(0);
-        if (!editor.contains(range.commonAncestorContainer)) return;
-
-        const styleValues = formatPainterStyleRef.current;
-        const wrapper = document.createElement("span");
-        const setCopiedStyle = (element) => {
-            Object.entries(styleValues).forEach(([property, value]) => {
-                element.style.setProperty(property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`), value, "important");
-            });
-        };
-        setCopiedStyle(wrapper);
-        const fragment = range.extractContents();
-        fragment.querySelectorAll?.("*").forEach(setCopiedStyle);
-        wrapper.append(fragment);
-        range.insertNode(wrapper);
-
-        const paintedRange = document.createRange();
-        paintedRange.selectNodeContents(wrapper);
-        selection.removeAllRanges();
-        selection.addRange(paintedRange);
-        editorSelectionRef.current = paintedRange.cloneRange();
-        saveEditorChange(editor.innerHTML);
-    };
-
-    const applyTextColor = (color) => {
-        const editor = editorRef.current;
-        const range = editorSelectionRef.current;
-        if (!editor || !activeNote || !range || range.collapsed ||
-            !editor.contains(range.commonAncestorContainer)) return;
-
-        setTextColor(color);
-        setTextColorOpen(false);
-        editor.focus();
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        document.execCommand("foreColor", false, color);
-        saveEditorChange(editor.innerHTML);
-        rememberEditorSelection();
+        if (highlightToolActive) highlightSelection();
     };
 
     const clearActiveTable = useCallback(() => {
         editorRef.current?.querySelectorAll(
-            ".note-table-active-cell, .note-table-active-row, .note-table-active-column, .note-table-selected"
+            ".note-table-active-cell, .note-table-active-row, .note-table-active-column"
         ).forEach((cell) => {
             cell.classList.remove(
                 "note-table-active-cell",
                 "note-table-active-row",
-                "note-table-active-column",
-                "note-table-selected"
+                "note-table-active-column"
             );
         });
         activeTableRef.current = null;
@@ -1149,20 +1178,18 @@ export function useNotes() {
         }
 
         editor.querySelectorAll(
-            ".note-table-active-cell, .note-table-active-row, .note-table-active-column, .note-table-selected"
+            ".note-table-active-cell, .note-table-active-row, .note-table-active-column"
         ).forEach((node) => {
             node.classList.remove(
                 "note-table-active-cell",
                 "note-table-active-row",
-                "note-table-active-column",
-                "note-table-selected"
+                "note-table-active-column"
             );
         });
 
         const row = cell.parentElement;
         const columnIndex = cell.cellIndex;
         cell.classList.add("note-table-active-cell");
-        table.closest(".note-table-scroll")?.classList.add("note-table-selected");
         if (mode !== "column") {
             Array.from(row.cells).forEach((rowCell) => rowCell.classList.add("note-table-active-row"));
         }
@@ -1183,8 +1210,8 @@ export function useNotes() {
             columnIndex,
             left,
             top,
-            headerColor: colorToHex(getTableHeaderColor(table)),
             hasHeader: Boolean(table.tHead),
+            hasHeaderColumn: table.dataset.noteHeaderColumn === "true",
         };
         activeTableRef.current = context;
         setActiveTable(context);
@@ -1201,7 +1228,7 @@ export function useNotes() {
         else clearActiveTable();
     }, [clearActiveTable, updateActiveTable]);
 
-    const focusTableCell = (cell) => {
+    const focusTableCell = (cell, mode = "cell") => {
         const editor = editorRef.current;
         if (!editor || !cell?.isConnected) return;
         editor.focus({ preventScroll: true });
@@ -1209,21 +1236,21 @@ export function useNotes() {
         range.selectNodeContents(cell);
         const isPlaceholder = /^Header \d+$/.test(cell.textContent.trim());
         if (!isPlaceholder) range.collapse(cell.textContent.trim() ? false : true);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
+        const domSelection = window.getSelection();
+        domSelection?.removeAllRanges();
+        domSelection?.addRange(range);
         rememberEditorSelection();
-        updateActiveTable(cell);
+        updateActiveTable(cell, mode);
     };
 
-    const finishTableMutation = (table, cell = null, restoreScroll = null) => {
+    const finishTableMutation = (table, cell = null, restoreScroll = null, mode = "cell") => {
         const editor = editorRef.current;
         if (!editor) return;
         if (table?.isConnected) syncColGroup(table);
         enhanceTables(editor);
         saveEditorChange(editor.innerHTML);
         setTableHandleMenu(null);
-        if (cell?.isConnected) focusTableCell(cell);
+        if (cell?.isConnected) focusTableCell(cell, mode);
         else updateActiveTableFromSelection();
         restoreScroll?.();
     };
@@ -1236,7 +1263,7 @@ export function useNotes() {
         editor.focus();
         const headers = Array.from(
             { length: 3 },
-            (_, index) => `<th scope="col" style="background-color:#dbeafe">Header ${index + 1}</th>`
+            (_, index) => `<th scope="col">Header ${index + 1}</th>`
         ).join("");
         const bodyRows = Array.from(
             { length: 2 },
@@ -1250,6 +1277,62 @@ export function useNotes() {
         saveEditorChange(editor.innerHTML);
         updateActiveTableFromSelection();
         restoreScroll();
+    };
+
+    const insertImage = (file) => {
+        const editor = editorRef.current;
+        if (!editor || !activeNote || !file) return;
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+            setSaveError("Choose a PNG, JPG, JPEG, or WEBP image.");
+            return;
+        }
+        if (file.size > 400 * 1024) {
+            setSaveError("Images must be 400 KB or smaller to fit safely inside a note.");
+            return;
+        }
+
+        const noteId = activeNote.id;
+        const reader = new FileReader();
+        reader.onerror = () => setSaveError("Could not read the selected image.");
+        reader.onload = () => {
+            if (noteId !== activeId || editor !== editorRef.current || typeof reader.result !== "string") return;
+            const restoreScroll = preserveEditorScroll(editor);
+            const selection = window.getSelection();
+            const savedRange = editorSelectionRef.current;
+            editor.focus();
+            if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+                selection?.removeAllRanges();
+                selection?.addRange(savedRange.cloneRange());
+            }
+            const alt = String(file.name || "Note image").replace(/[&<>"']/g, (character) => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                "\"": "&quot;",
+                "'": "&#39;",
+            })[character]);
+            const imageHtml = `<img src="${reader.result}" alt="${alt}" style="max-width:100%;height:auto;resize:both;overflow:auto" />`;
+            if (editor.innerHTML.length + imageHtml.length > 740000) {
+                setSaveError("This image would make the note exceed its content size limit.");
+                restoreScroll();
+                return;
+            }
+            document.execCommand("insertHTML", false, imageHtml);
+            const images = editor.querySelectorAll("img");
+            selectedImageRef.current = images[images.length - 1] || null;
+            saveEditorChange(editor.innerHTML);
+            restoreScroll();
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const removeSelectedImage = () => {
+        const image = selectedImageRef.current;
+        const editor = editorRef.current;
+        if (!image?.isConnected || !editor?.contains(image)) return;
+        image.remove();
+        selectedImageRef.current = null;
+        saveEditorChange(editor.innerHTML);
     };
 
     const handleTableAction = (event) => {
@@ -1272,8 +1355,8 @@ export function useNotes() {
                 index: axis === "row"
                     ? Array.from(table.rows).indexOf(cell.parentElement)
                     : cell.cellIndex,
-                left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)),
-                top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 250)),
+                left: Math.max(8, Math.min(rect.left, window.innerWidth - 272)),
+                top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 440)),
             });
             return;
         }
@@ -1347,8 +1430,29 @@ export function useNotes() {
                 restoreScroll();
                 return;
             }
+            case "clear-selected": {
+                const cells = context.mode === "column"
+                    ? Array.from(table.rows)
+                        .map((row) => row.cells[columnIndex])
+                        .filter(Boolean)
+                    : context.mode === "row"
+                        ? Array.from(cell.parentElement.cells)
+                        : [cell];
+                cells.forEach((selectedCell) => {
+                    selectedCell.innerHTML = "<br>";
+                });
+                nextCell = cells[0] ?? cell;
+                break;
+            }
             case "toggle-header": {
                 toggleHeaderRow(table);
+                syncColGroup(table);
+                nextCell = table.rows[Math.min(rowIndex, table.rows.length - 1)]
+                    ?.cells[Math.min(columnIndex, getColumnCount(table) - 1)] ?? null;
+                break;
+            }
+            case "toggle-header-column": {
+                toggleHeaderColumn(table);
                 syncColGroup(table);
                 nextCell = table.rows[Math.min(rowIndex, table.rows.length - 1)]
                     ?.cells[Math.min(columnIndex, getColumnCount(table) - 1)] ?? null;
@@ -1424,21 +1528,6 @@ export function useNotes() {
         finishTableMutation(table, nextCell, restoreScroll);
     };
 
-    const applyTableHeaderColor = (event) => {
-        const context = getCurrentTableContext();
-        const editor = editorRef.current;
-        if (!context?.table.tHead || !editor) return;
-        const restoreScroll = preserveEditorScroll(editor);
-        const color = event.target.value;
-        context.table.dataset.noteHeaderColor = color;
-        Array.from(context.table.tHead.rows).forEach((row) => {
-            Array.from(row.cells).forEach((header) => {
-                header.style.backgroundColor = color;
-            });
-        });
-        finishTableMutation(context.table, context.cell, restoreScroll);
-    };
-
     const resizeTableColumn = (event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (!target || target.closest("[data-note-table-handle], [data-note-table-action]")) return;
@@ -1499,8 +1588,8 @@ export function useNotes() {
 
     const updateTableResizeCursor = (event) => {
         const editor = editorRef.current;
-        if (formatPainterActive) {
-            if (editor) editor.style.cursor = formatPainterCursor;
+        if (highlightToolActive) {
+            if (editor) editor.style.cursor = "";
             return;
         }
         const target = event.target instanceof Element ? event.target : null;
@@ -1521,7 +1610,9 @@ export function useNotes() {
         const syncSelection = () => updateActiveTableFromSelection();
         const repositionToolbar = () => {
             const context = activeTableRef.current;
-            if (context?.cell?.isConnected) updateActiveTable(context.cell, context.mode);
+            if (context?.cell?.isConnected) {
+                updateActiveTable(context.cell, context.mode);
+            }
         };
         document.addEventListener("selectionchange", syncSelection);
         document.addEventListener("scroll", repositionToolbar, true);
@@ -1557,8 +1648,14 @@ export function useNotes() {
 
     const highlightSelection = () => {
         const editor = editorRef.current;
+        const savedRange = editorSelectionRef.current;
         const selection = window.getSelection();
-        if (!editor || !selection || selection.isCollapsed || !selection.rangeCount) return;
+        if (!editor || !selection) return;
+        if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+            selection.removeAllRanges();
+            selection.addRange(savedRange);
+        }
+        if (selection.isCollapsed || !selection.rangeCount) return;
 
         const range = selection.getRangeAt(0);
         if (!editor.contains(range.commonAncestorContainer)) return;
@@ -1573,6 +1670,12 @@ export function useNotes() {
         selection.removeAllRanges();
         selection.addRange(highlightedRange);
         saveEditorChange(editor.innerHTML);
+        rememberEditorSelection();
+    };
+
+    const toggleHighlightTool = () => {
+        setHighlightToolActive((active) => !active);
+        if (!highlightToolActive) highlightSelection();
     };
 
     const removeHighlightSelection = () => {
@@ -1696,12 +1799,21 @@ export function useNotes() {
         if (indentBlock(editor, event.shiftKey)) saveEditorChange(editor.innerHTML);
     };
 
-    const handleEditorPaste = () => {
+    const handleEditorPaste = (event) => {
         const editor = editorRef.current;
         if (!editor) return;
+        const pastedImage = Array.from(event.clipboardData?.files || []).find((file) =>
+            ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+        );
+        if (pastedImage) {
+            event.preventDefault();
+            insertImage(pastedImage);
+            return;
+        }
         window.setTimeout(() => {
             if (editor !== editorRef.current) return;
             enhanceTables(editor);
+            renderNoteEquations(editor);
             saveEditorChange(editor.innerHTML);
         }, 0);
     };
@@ -1710,6 +1822,7 @@ export function useNotes() {
         syncListStyles(event.currentTarget);
         if (event.nativeEvent.inputType === "insertFromPaste") {
             enhanceTables(event.currentTarget);
+            renderNoteEquations(event.currentTarget);
         }
         saveEditorChange(
             event.currentTarget.innerHTML,
@@ -1723,5 +1836,5 @@ export function useNotes() {
         if (activeNoteHasUnsavedChanges) saveActiveNote();
     };
 
-    return { activeId, activeNote, activeNoteHasUnsavedChanges, activeTable, applyFormat, applyTableHeaderColor, applyTextColor, blocker, canMoveCell, clearActiveTable, createNote, deleteId, deleteNote, discardAndProceed, editorRef, editorSelectionRef, exportButtonRef, exportMenuOpen, exportMenuRef, exportNote, formatPainterActive, formatStatus, formattingNote, getColumnCount, handleEditorInput, handleEditorKeyDown, handleEditorMouseUp, handleEditorPaste, handleSaveShortcut, handleTableAction, hasUnsavedChanges, highlightSelection, insertTable, loading, mobileEditorOpen, mobileNotesOpen, navigate, navigationDialogRef, navigationSaveError, notebookName, pendingNoteSaveIds, query, rememberEditorSelection, removeHighlightSelection, resizeTableColumn, runContextTableAction, runHandleMenuAction, saveActiveNote, saveAndProceed, saveError, savingBeforeNavigation, savingNoteCount, setActiveId, setDeleteId, setExportMenuOpen, setMobileEditorOpen, setMobileNotesOpen, setQuery, setTextColorOpen, stayOnPage, tableHandleMenu, tableHandleMenuRef, tableToolbarRef, textColor, textColorMenuRef, textColorOpen, toggleFormatPainter, updateActiveNote, updateTableResizeCursor, visibleNotes };
+    return { activeId, activeNote, activeNoteHasUnsavedChanges, activeTable, applyFormat, applyTextColor, blocker, canMoveCell, clearActiveTable, createNote, deleteId, deleteNote, discardAndProceed, editorRef, editorSelectionRef, exportNote, formatStatus, formattingNote, getColumnCount, getSelectedEquation, handleEditorInput, handleEditorKeyDown, handleEditorKeyUp, handleEditorMouseUp, handleEditorPaste, handleSaveShortcut, handleTableAction, hasUnsavedChanges, highlightToolActive, insertImage, insertTable, loading, mobileEditorOpen, mobileNotesOpen, navigate, navigationDialogRef, navigationSaveError, notebookId, notebookName, pendingNoteSaveIds, query, redoNote, rememberEditorSelection, removeHighlightSelection, removeSelectedImage, resizeTableColumn, runContextTableAction, runHandleMenuAction, saveActiveNote, saveAndProceed, saveError, saveEquation, savingBeforeNavigation, savingNoteCount, setActiveId, setDeleteId, setMobileEditorOpen, setMobileNotesOpen, setQuery, stayOnPage, tableHandleMenu, tableHandleMenuRef, tableToolbarRef, toggleHighlightTool, undoNote, updateActiveNote, updateTableResizeCursor, visibleNotes };
 }

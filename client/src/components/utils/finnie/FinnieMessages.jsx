@@ -35,7 +35,7 @@ export default function FinnieMessages({
             ))}
             {sending && (
                 <article className="flex w-full max-w-[760px] items-start gap-3 self-center" role="status" aria-label="Finnie is thinking">
-                    <div className={`flex items-center gap-2 rounded-[14px] border px-3.5 py-3 text-xs ${styles.border} ${styles.headerBg}`}>
+                    <div className={`flex items-center gap-2  text-xs`}>
                         <span className="finnie-typing" aria-hidden="true"><i /><i /><i /></span>
                         <span>Finnie is thinking...</span>
                     </div>

@@ -73,10 +73,14 @@ async function completeChat(messages, options = {}) {
   }
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    const statusCode = response.status === 429 || response.status === 503 ? 503 : 502;
-    const code = response.status === 401 || response.status === 403
-      ? "AI_AUTH"
-      : response.status === 404 ? "AI_MODEL" : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
+    const statusCode = response.status === 413 ? 413 : response.status === 429 || response.status === 503 ? 503 : 502;
+    const code = response.status === 400
+      ? "AI_INVALID_REQUEST"
+      : response.status === 413
+        ? "AI_REQUEST_TOO_LARGE"
+        : response.status === 401 || response.status === 403
+        ? "AI_AUTH"
+        : response.status === 404 ? "AI_MODEL" : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
     throw providerError(`Groq API returned HTTP ${response.status}: ${payload?.error?.message || "Request failed."}`, statusCode, code);
   }
   const content = payload?.choices?.[0]?.message?.content;

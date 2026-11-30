@@ -3,7 +3,15 @@ import { useDarkMode } from './DarkModeContext';
 export default function Styling() {
   const { darkMode } = useDarkMode();
   const primaryText = darkMode ? 'text-[#E8E8E8]' : 'text-[#262626]';
+  const primaryTextColor = darkMode ? '#E8E8E8' : '#262626';
   const secondaryText = darkMode ? 'text-[#B0B0B0]' : 'text-[#595959]';
+  const greenText = darkMode ? 'text-green-400' : 'text-green-700';
+  const orangeText = darkMode ? 'text-orange-400' : 'text-orange-600';
+  const yellowText = darkMode ? 'text-yellow-300' : 'text-yellow-800';
+  const redText = darkMode ? 'text-red-400' : 'text-red-700';
+  const blueText = darkMode ? 'text-blue-400' : 'text-blue-700';
+  const grayText = darkMode ? 'text-gray-400' : 'text-gray-600';
+  const purpleText = darkMode ? 'text-purple-300' : 'text-purple-700';
 
   return {
     // Notes workspace palette, consumed by NotesPage through its CSS custom properties.
@@ -13,17 +21,39 @@ export default function Styling() {
           '--surface-3': '#2A2824', '--border': '#3A362F', '--text': '#F2EEE6',
           '--text-body': '#D9D4CA', '--text-muted': '#A8A297', '--accent': '#9CC9A8',
           '--accent-ink': '#14211A',
+          '--note-table-header-bg': 'rgb(59 130 246 / 0.2)',
+          '--note-text-default': primaryTextColor,
+          '--note-text-green': '#4ade80', '--note-text-orange': '#fb923c',
+          '--note-text-yellow': '#fde047', '--note-text-red': '#f87171',
+          '--note-text-blue': '#60a5fa', '--note-text-gray': '#9ca3af',
+          '--note-text-purple': '#d8b4fe',
         }
       : {
           '--bg': '#F4F1EA', '--surface': '#FFFFFF', '--surface-2': '#F0EDE6',
           '--surface-3': '#E8E4DC', '--border': '#D5D0C6', '--text': '#26231F',
           '--text-body': '#49453F', '--text-muted': '#68635B', '--accent': '#28663E',
           '--accent-ink': '#FFFFFF',
+          '--note-table-header-bg': 'rgb(191 219 254 / 0.5)',
+          '--note-text-default': primaryTextColor,
+          '--note-text-green': '#15803d', '--note-text-orange': '#ea580c',
+          '--note-text-yellow': '#854d0e', '--note-text-red': '#b91c1c',
+          '--note-text-blue': '#1d4ed8', '--note-text-gray': '#4b5563',
+          '--note-text-purple': '#7e22ce',
         },
     themeTransition: 'transition-colors duration-300 ease-in-out',
     blueGradient: 'bg-gradient-to-r from-[#161647] to-[#1d1d63]',
-    greenText: darkMode ? 'text-green-400' : 'text-green-700',
-    orangeText: darkMode ? 'text-orange-400' : 'text-orange-600',
+    greenText,
+    orangeText,
+    noteTextColorPalette: [
+      { value: 'default', label: 'Default', className: primaryText },
+      { value: 'green', label: 'Green', className: greenText },
+      { value: 'orange', label: 'Orange', className: orangeText },
+      { value: 'yellow', label: 'Yellow', className: yellowText },
+      { value: 'red', label: 'Red', className: redText },
+      { value: 'blue', label: 'Blue', className: blueText },
+      { value: 'gray', label: 'Gray', className: grayText },
+      { value: 'purple', label: 'Purple', className: purpleText },
+    ],
     greenBg: darkMode ? 'bg-green-700 text-white' : 'bg-green-700 text-white',
     dot: 'bg-transparent border-transparent hover:rounded-md transition cursor-pointer',
 
@@ -248,11 +278,11 @@ export default function Styling() {
       : 'bg-gradient-to-r from-purple-600 via-blue-600 to-indigo-500',
 
     // Text colors (dark: 300-400 for contrast on dark surfaces, light: 600-700)
-    yellowText: darkMode ? 'text-yellow-300' : 'text-yellow-800',
-    redText: darkMode ? 'text-red-400' : 'text-red-700',
-    blueText: darkMode ? 'text-blue-400' : 'text-blue-700',
-    grayText: darkMode ? 'text-gray-400' : 'text-gray-600',
-    purpleText: darkMode ? 'text-purple-300' : 'text-purple-700',
+    yellowText,
+    redText,
+    blueText,
+    grayText,
+    purpleText,
 
     // Border colors
     yellowBorder: darkMode ? 'border-yellow-500/40' : 'border-yellow-400',
@@ -327,7 +357,7 @@ export default function Styling() {
       : 'bg-gray-200 hover:bg-gray-300 text-gray-700',
 
     // Modal
-    modalBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
+    modalBg: darkMode ? 'bg-[#1C1C1C] border-[#262626]' : 'bg-[#F7F7F7] border-[#E0E0E0]',
     modalHeaderText: `${primaryText} text-xl font-bold`,
     modalSubheadText: `${secondaryText} text-xs mt-1.5`,
     modalContentText: `${primaryText} text-sm my-6 `,

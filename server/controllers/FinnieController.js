@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Conversation = require("../models/Conversation");
-const { answer, retrieveNoteContext } = require("../services/FinnieAssistant");
+const { answerForUser } = require("../services/FinnieAssistant");
 
 function readMessage(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -54,8 +54,7 @@ async function createConversation(req, res) {
   const message = readMessage(req.body?.message);
   if (!message || message.length > 2000) return res.status(400).json({ error: "Enter a message between 1 and 2,000 characters." });
   try {
-    const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history: [], context, studentName: req.user.firstName });
+    const { response, context } = await answerForUser({ userId: req.user._id, message, history: [], studentName: req.user.firstName });
     const conversation = await Conversation.create({
       user: req.user._id,
       title: makeConversationTitle(message).slice(0, 120),
@@ -97,8 +96,7 @@ async function sendConversationMessage(req, res) {
   if (conversation.messages.length >= 200) return res.status(409).json({ error: "This conversation reached its message limit. Start a new conversation." });
   try {
     const history = conversation.messages.map(({ role, content }) => ({ role, content }));
-    const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history, context, studentName: req.user.firstName });
+    const { response, context } = await answerForUser({ userId: req.user._id, message, history, studentName: req.user.firstName });
     conversation.messages.push(
       { role: "user", content: message },
       { role: "assistant", content: response, sources: context.map(({ noteId, notebook, title }) => ({ note: noteId, notebook, title })) },
@@ -127,8 +125,7 @@ async function chat(req, res) {
   }
 
   try {
-    const context = await retrieveNoteContext(req.user._id, message);
-    const response = await answer({ message, history, context, studentName: req.user.firstName });
+    const { response } = await answerForUser({ userId: req.user._id, message, history, studentName: req.user.firstName });
     return res.json({ response });
   } catch (error) {
     console.error("Finnie request failed:", error.message);
