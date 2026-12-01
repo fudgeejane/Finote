@@ -19,11 +19,13 @@ export function getRecallChallenge(card) {
         || question.match(/^what\s+does\s+(.+?)\s+mean[?.!]?$/i)?.[1]
         || question.match(/^what\s+does\s+(?:this|the)\s+notes?\s+say\s+about\s+(.+?)[?.!]?$/i)?.[1];
     if (term && String(card.answer || "").trim()) {
+        const promptCue = /\bexamples?\b/i.test(question) ? "What is this an example of?" : "";
         return {
             prompt: card.answer,
             answer: term.trim().replace(/[?.!]+$/, ""),
             explanation: card.answer,
             isReverse: true,
+            promptCue,
         };
     }
     return {

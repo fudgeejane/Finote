@@ -64,7 +64,7 @@ export default function FlashcardStudyPage() {
                                 className={`inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg ${styles.buttonFrost}`}
                             >
                                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                                Flashcards
+                                Back
                             </Link>
                             {material.cards.length > 0 && (
                                 <div className="flex items-center gap-2" role="group" aria-label="Secondary study actions">

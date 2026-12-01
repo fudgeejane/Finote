@@ -281,16 +281,6 @@ export function UpcomingEvents({ events, now = new Date(), styles: providedStyle
             <p className={`mt-1 max-w-[220px] text-xs leading-relaxed ${styles.secondaryText}`}>
               Your one-time events will appear here once you add them.
             </p>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onAdd}
-              className={`mt-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-all ${styles.buttonPrimary}`}
-            >
-              <CalendarPlus size={14} aria-hidden="true" />
-              Create your first event
-            </button>
           </div>
         )}
       </div>

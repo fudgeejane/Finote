@@ -104,10 +104,10 @@ function FlashcardDecksPage() {
                         <div
                             role="status"
                             aria-label="Loading flashcard decks"
-                            className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+                            className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3"
                         >
                             <span className="sr-only">Loading flashcard decks...</span>
-                            {Array.from({ length: 4 }, (_, index) => (
+                            {Array.from({ length: 3 }, (_, index) => (
                                 <div
                                     key={index}
                                     aria-hidden="true"
@@ -127,7 +127,7 @@ function FlashcardDecksPage() {
                             {notesError}
                         </div>
                     ) : filteredMaterials.length ? (
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
                             {filteredMaterials.map((item) => {
                                 const notebook = notebooks.find((entry) => entry.id === item.sourceNotebookId);
                                 return (
@@ -168,7 +168,8 @@ function FlashcardDecksPage() {
                                 <p className={`mt-2 max-w-md text-sm ${styles.secondaryText}`}>
                                     {canCreate
                                         ? "Create your first deck from one of your notes."
-                                        : <>Create a note in one of your notebooks before generating flashcards. <Link to="/dashboard" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link></>}
+                                        : <>Create a note in one of your notebooks before generating flashcards. 
+                                           <br/> <Link to="/dashboard" className={`${styles.blueText} hover:underline text-sm ${styles.studyFocusRing}`}>Go to notebooks</Link></>}
                                 </p>
                                 {canCreate && (
                                     <button

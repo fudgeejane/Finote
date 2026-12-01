@@ -53,8 +53,8 @@ export default function StatusPage({ type = "error", title, description, action,
   const isUnauthorized = type === "unauthorized";
   const showBack = !onAction && (type === "forbidden" || type === "notFound" || type === "error");
 
-  const primaryClass = `px-4 py-2 rounded-xl text-sm ${styles.buttonPrimary}`;
-  const secondaryClass = `px-4 py-2 rounded-xl text-sm${styles.buttonFrost}`;
+  const primaryClass = `inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm ${styles.buttonPrimary}`;
+  const secondaryClass = `inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm${styles.buttonFrost}`;
 
   return (
     <main
@@ -62,7 +62,7 @@ export default function StatusPage({ type = "error", title, description, action,
     >
       <section
         role={type === "error" ? "alert" : "status"}
-        className="flex w-full max-w-md flex-col items-center text-center"
+        className="flex w-full max-w-lg flex-col items-center text-center"
       >
         
 

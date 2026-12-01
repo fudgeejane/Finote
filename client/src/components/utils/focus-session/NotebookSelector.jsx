@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen } from "lucide-react";
 import Styling from "../../theme/Styling";
 import { formatEditedDate } from "../../../features/focus-session/utils/focusSessionUtils";
+import { Link } from "react-router-dom";
 
 export default function NotebookSelector({ notebooks, selectedNotebookId, onSelect, disabled }) {
     const styles = Styling();
@@ -34,9 +35,16 @@ export default function NotebookSelector({ notebooks, selectedNotebookId, onSele
                 })}
             </div>
             {!notebooks.length && 
-                <p className={`mt-3 rounded-xl border border-dashed p-6 text-sm ${styles.border} ${styles.secondaryText}`}>
-                    Create a notebook and add notes before starting a focus session.
-                </p>}
+                <div className={`flex min-h-[250px] w-full items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-3 text-center ${styles.border} ${styles.secondaryBg}`}>
+                            <div className="min-w-0">
+                                <h2 className="text-base font-semibold sm:text-lg">No notebooks found</h2>
+                                <p className={`mt-2 max-w-md text-sm ${styles.secondaryText}`}>
+                                    Create a notebook and add notes before starting a focus session.
+                                </p>
+                                 <Link to="/dashboard" className={`${styles.blueText} hover:underline text-sm ${styles.studyFocusRing}`}>Go to notebooks</Link>
+                            </div>
+                        </div>
+                }
         </fieldset>
     );
 }

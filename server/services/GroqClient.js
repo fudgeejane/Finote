@@ -5,7 +5,8 @@ const FREE_MODELS = new Set([
   "openai/gpt-oss-120b",
 ]);
 const TIMEOUT_MS = 30000;
-const MAX_RETRY_DELAY_MS = 5000;
+const MAX_RETRY_DELAY_MS = 60000;
+const MAX_RATE_LIMIT_RETRIES = 3;
 
 function providerError(message, statusCode = 502, code = "AI_UPSTREAM") {
   const error = new Error(message);
@@ -14,11 +15,28 @@ function providerError(message, statusCode = 502, code = "AI_UPSTREAM") {
   return error;
 }
 
-function retryDelay(response) {
-  const seconds = Number(response.headers?.get?.("retry-after"));
-  return Number.isFinite(seconds)
-    ? Math.max(0, Math.min(seconds * 1000, MAX_RETRY_DELAY_MS))
-    : 700;
+function retryDelay(response, payload) {
+  const retryAfter = response.headers?.get?.("retry-after");
+  const seconds = Number(retryAfter);
+  const delays = [];
+  if (retryAfter && Number.isFinite(seconds)) {
+    delays.push(Math.ceil(seconds * 1000));
+  } else if (retryAfter) {
+    const retryAt = Date.parse(retryAfter);
+    if (Number.isFinite(retryAt)) {
+      delays.push(retryAt - Date.now());
+    }
+  }
+
+  const providerMessage = payload?.error?.message || "";
+  const retryMatch = providerMessage.match(/try again in\s+([\d.]+)\s*(ms|s|seconds?)/i);
+  if (retryMatch) {
+    const multiplier = retryMatch[2].toLowerCase() === "ms" ? 1 : 1000;
+    delays.push(Math.ceil(Number(retryMatch[1]) * multiplier));
+  }
+  return delays.length
+    ? Math.max(0, Math.min(Math.max(...delays), MAX_RETRY_DELAY_MS))
+    : null;
 }
 
 async function completeChat(messages, options = {}) {
@@ -31,7 +49,7 @@ async function completeChat(messages, options = {}) {
   if (!FREE_MODELS.has(model)) {
     throw providerError("GROQ_MODEL must be a model listed on Groq's Free Plan.", 503, "AI_MODEL_NOT_FREE");
   }
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
     let response;
     try {
       response = await fetch(`${baseUrl}/chat/completions`, {
@@ -65,20 +83,44 @@ async function completeChat(messages, options = {}) {
         timedOut ? "AI_TIMEOUT" : "AI_CONNECTION"
       );
     }
-    if (attempt === 0 && [429, 500, 502, 503, 504].includes(response.status)) {
-      await new Promise((resolve) => setTimeout(resolve, retryDelay(response)));
-      continue;
-    }
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      const statusCode = response.status === 413 ? 413 : response.status === 429 || response.status === 503 ? 503 : 502;
+      const delayMs = retryDelay(response, payload);
+      const shouldRetryRateLimit = response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES;
+      const shouldRetryTransientFailure = attempt === 0 && [500, 502, 503, 504].includes(response.status);
+      if (shouldRetryRateLimit || shouldRetryTransientFailure) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs ?? 700));
+        continue;
+      }
+
+      const statusCode = response.status === 413
+        ? 413
+        : response.status === 429 || response.status === 503
+          ? 503
+          : 502;
       const code = response.status === 400
         ? "AI_INVALID_REQUEST"
         : response.status === 413
           ? "AI_REQUEST_TOO_LARGE"
           : response.status === 401 || response.status === 403
           ? "AI_AUTH"
-          : response.status === 404 ? "AI_MODEL" : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
+          : response.status === 404
+            ? "AI_MODEL"
+            : response.status === 429
+              ? "AI_RATE_LIMIT"
+              : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
+      if (response.status === 429) {
+        const retryAfterSeconds = delayMs === null ? null : Math.max(1, Math.ceil(delayMs / 1000));
+        const error = providerError(
+          retryAfterSeconds
+            ? `The AI service is temporarily rate-limited. Please try again in about ${retryAfterSeconds} seconds.`
+            : "The AI service is temporarily rate-limited. Please try again shortly.",
+          503,
+          code
+        );
+        if (retryAfterSeconds) error.retryAfterSeconds = retryAfterSeconds;
+        throw error;
+      }
       throw providerError(`Groq API returned HTTP ${response.status}: ${payload?.error?.message || "Request failed."}`, statusCode, code);
     }
     const content = payload?.choices?.[0]?.message?.content;

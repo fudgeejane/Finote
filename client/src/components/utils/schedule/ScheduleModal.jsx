@@ -283,7 +283,7 @@ export default function ScheduleModal({
                   onChange={(e) => set("notes", e.target.value)}
                   rows="3"
                   placeholder="Class instructions..."
-                  className={`w-full resize-none rounded-lg border px-3 py-2.5 ${styles.border} ${styles.input}`}
+                  className={`w-full resize-none rounded-lg border px-3 py-2.5  ${styles.input}`}
                 />
               </label>
               <fieldset className={`rounded-lg border p-3 ${styles.border}`}>
@@ -334,6 +334,7 @@ export default function ScheduleModal({
               </fieldset>
 
     
+            {form.id && (
               <div className={`rounded-lg border ${styles.headerBg} ${styles.border} ${styles.primaryText} p-4`}>
                 <div className="flex items-start gap-3">
                   <div>
@@ -345,17 +346,17 @@ export default function ScheduleModal({
                     </p>
                   </div>
                 </div>
-                {form.id && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onDelete(form)}
-                    className={`mt-4 text-center w-36 text-center py-2 rounded-lg border text-sm ${styles.buttonDanger} disabled:opacity-50`}
-                  >
-                    {busy ? "Deleting..." : "Delete Schedule"}
-                  </button>
-                )}
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDelete(form)}
+                  className={`mt-4 w-36 py-2 rounded-lg border text-sm ${styles.buttonDanger} disabled:opacity-50`}
+                >
+                  {busy ? "Deleting..." : "Delete Schedule"}
+                </button>
               </div>
+            )}
               
             </div>
             <div className={`flex shrink-0 items-center justify-end gap-2 border-t p-4 ${styles.border}`}>

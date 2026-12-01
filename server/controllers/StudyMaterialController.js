@@ -262,19 +262,23 @@ function handleError(res, error, action) {
     return res.status(400).json({ error: error.message });
   }
   if (error.statusCode === 503 || error.statusCode === 502 || error.statusCode === 413) {
-    console.error(`${action} failed:`, error.message);
+    console.error(`${action} failed (${error.code || "AI_UNKNOWN"}):`, error.message);
     const message = error.code === "AI_CAPACITY"
       ? "The AI service is temporarily busy. Your selections are still here; please try again shortly."
       : error.code === "AI_TIMEOUT"
         ? "AI generation took too long. Your selections are still here; please try again."
         : error.code === "AI_REQUEST_TOO_LARGE"
           ? "This note is still too large for Finnie to process at once. Split it into smaller notes and try again."
-          : error.code === "AI_UPSTREAM" || error.code === "AI_AUTH" || error.code === "AI_INVALID_REQUEST"
-            ? "Finnie could not generate insights right now. Please try again shortly."
-            : error.message;
+          : error.code === "AI_AUTH"
+            ? "Finnie could not connect to the AI service. Please contact support if this continues."
+            : error.code === "AI_INVALID_REQUEST"
+              ? "The AI provider rejected this generation request. Try fewer notes or shorter instructions."
+              : error.code === "AI_UPSTREAM"
+                ? "The AI provider returned an error. Please try again shortly."
+                : error.message;
     return res.status(error.statusCode).json({ error: message });
   }
-  console.error(`${action} failed:`, error.message);
+  console.error(`${action} failed (${error.code || "UNKNOWN"}):`, error.message);
   return res.status(500).json({ error: `Could not ${action}.` });
 }
 

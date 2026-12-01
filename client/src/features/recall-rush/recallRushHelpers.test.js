@@ -36,6 +36,23 @@ test("turns definition-style flashcards into reverse-recall prompts", () => {
             answer: "cells",
             explanation: "The basic units of life.",
             isReverse: true,
+            promptCue: "",
+        }
+    );
+});
+
+test("adds a clear question cue when reversing an example flashcard", () => {
+    assert.deepEqual(
+        getRecallChallenge({
+            question: "What is an example of computer networking in everyday life?",
+            answer: "Students connecting their laptops to the school's Wi-Fi network to access the internet.",
+        }),
+        {
+            prompt: "Students connecting their laptops to the school's Wi-Fi network to access the internet.",
+            answer: "example of computer networking in everyday life",
+            explanation: "Students connecting their laptops to the school's Wi-Fi network to access the internet.",
+            isReverse: true,
+            promptCue: "What is this an example of?",
         }
     );
 });

@@ -48,7 +48,7 @@ export default function SessionExitModal({
                     <button 
                         type="button" 
                         onClick={onConfirm} 
-                        className={`text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonPrimary}`}
+                        className={`text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonDanger}`}
                     >
                         {confirmLabel}
                     </button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clock3 } from "lucide-react";
+import { Clock3, Search } from "lucide-react";
 import Styling from "../../theme/Styling";
 import NotebookSelector from "./NotebookSelector";
 
@@ -40,6 +40,7 @@ export default function FocusSetup({
 }) {
     const styles = Styling();
     const [minimumLoadingElapsed, setMinimumLoadingElapsed] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
 
     useEffect(() => {
         const timeoutId = window.setTimeout(
@@ -50,10 +51,14 @@ export default function FocusSetup({
     }, []);
 
     const showSkeleton = loading || !minimumLoadingElapsed;
+    const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+    const filteredNotebooks = notebooks.filter((notebook) =>
+        notebook.name.toLocaleLowerCase().includes(normalizedSearch)
+    );
 
     return (
         <div className="focus-session-scroll mx-auto max-h-[calc(100dvh-2rem)] w-full max-w-7xl overflow-x-hidden overflow-y-auto space-y-6 px-1">
-            <header className={`flex flex-col gap-4 mb-6 sm:flex-row sm:items-end sm:justify-between `}>
+            <header className={`mb-6 border-b pb-6 ${styles.border}`}>
                 <div>
                     <h1 className={`${styles.pageHeaderText}`}>
                         Focus session
@@ -61,18 +66,28 @@ export default function FocusSetup({
                     <p className={`${styles.pageSubheadText}`}>
                         Study distraction-free with customizable study and break durations.                    </p>
                 </div>
-                <button 
-                    type="button" 
-                    onClick={onConfigureTime} 
-                    className={`flex items-center justify-center gap-1.5 text-sm border rounded-lg px-2.5 py-2 ${styles.buttonFrost}`}
+            </header>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <label className="relative min-w-0 flex-1 sm:max-w-sm">
+                    <span className="sr-only">Search notebooks</span>
+                    <Search className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${styles.secondaryText}`} aria-hidden="true" />
+                    <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="Search notebooks"
+                        className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3 text-sm ${styles.input}`}
+                    />
+                </label>
+                <button
+                    type="button"
+                    onClick={onConfigureTime}
+                    className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm ${styles.buttonFrost} ${styles.border}`}
                 >
                     <Clock3 className="h-4 w-4" aria-hidden="true" />
-                    <span className="text-left">
-                        <span className="block">Configure time</span>
-                       
-                    </span>
+                    <span>Configure time</span>
                 </button>
-            </header>
+            </div>
             {showSkeleton && <NotebookGridSkeleton styles={styles} />}
             {!showSkeleton && error &&
                 <p
@@ -82,14 +97,27 @@ export default function FocusSetup({
                     {error}
                 </p>
             }
-            {!showSkeleton && !error &&
-                <NotebookSelector 
-                    notebooks={notebooks} 
-                    selectedNotebookId={selectedNotebookId} 
-                    onSelect={onSelectNotebook} 
-                    disabled={loading}
-                />
-            }
+            {!showSkeleton && !error && (
+                filteredNotebooks.length ? (
+                    <NotebookSelector
+                        notebooks={filteredNotebooks}
+                        selectedNotebookId={selectedNotebookId}
+                        onSelect={onSelectNotebook}
+                        disabled={loading}
+                    />
+                ) : notebooks.length ? (
+                    <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${styles.border} ${styles.secondaryText}`}>
+                        No notebooks match: {searchQuery.trim()}.
+                    </div>
+                ) : (
+                    <NotebookSelector
+                        notebooks={[]}
+                        selectedNotebookId={selectedNotebookId}
+                        onSelect={onSelectNotebook}
+                        disabled={loading}
+                    />
+                )
+            )}
         </div>
     );
 }

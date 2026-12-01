@@ -62,7 +62,7 @@ const router = createBrowserRouter([
           { path: "notes", element: <NotesPage /> },
           { path: "study-tools", element: <LegacyStudyToolsRedirect /> },
           { path: "recall-rush", element: <RecallRushPage /> },
-          { path: "recall-rush/:materialId", element: <RecallRushPage /> },
+          { path: "recall-rush/:noteId", element: <RecallRushPage /> },
           { path: "matching-type", element: <MatchingTypePage /> },
           { path: "matching-type/:materialId", element: <MatchingTypePage /> },
           { path: "focus-session", element: <FocusSessionPage /> },

@@ -803,7 +803,7 @@ export default function PrivateLayout() {
             aria-label="Open sidebar"
             aria-expanded={mobileSidebarOpen}
             aria-controls={mobileSidebarOpen ? "app-sidebar" : undefined}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg border ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:hidden`}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg border ${styles.buttonFrost} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:hidden`}
           >
             <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -819,7 +819,7 @@ export default function PrivateLayout() {
               title="Open sidebar"
               aria-controls="app-sidebar"
               aria-expanded="false"
-              className={`hidden h-9 w-9 items-center justify-center border rounded-lg transition-colors md:flex ${styles.secondaryBg} ${styles.border} ${styles.secondaryBgHover} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
+              className={`hidden h-9 w-9 items-center justify-center border rounded-lg transition-colors md:flex ${styles.buttonFrost}  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
             >
               <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -832,7 +832,7 @@ export default function PrivateLayout() {
               ? "calc(100dvh - 5rem)"
               : "calc(100dvh - 2rem)",
           }}
-          className={`mx-auto min-h-0 w-full ${focusSessionActive ? "p-0" : "p-4 sm:p-6"}`}
+          className={`mx-auto min-h-0 w-full ${focusSessionActive ? "p-0" : "p-4"}`}
         >
           <Outlet />
         </div>

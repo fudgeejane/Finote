@@ -407,6 +407,33 @@ test("stores Recall Rush attempts with server-graded answers and owner-scoped hi
     }),
   });
   assert.equal(tampered.status, 400);
+
+  const unfinishedBody = {
+    sessionId: "recall-test-abandoned",
+    questionIndices: [1, 0],
+    answers: [{ cardIndex: 1, answer: "DNA" }],
+    timeUsedSeconds: 14,
+    remainingLives: 10,
+    status: "abandoned",
+  };
+  const unfinishedGrade = await request(`/api/study-materials/${deck.id}/recall-rush-answer`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId: unfinishedBody.sessionId,
+      questionIndices: unfinishedBody.questionIndices,
+      ...unfinishedBody.answers[0],
+    }),
+  });
+  assert.equal(unfinishedGrade.status, 200);
+  const unfinished = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(unfinishedBody),
+  });
+  assert.equal(unfinished.status, 201);
+  assert.equal(unfinished.body.attempt.status, "abandoned");
+  assert.equal(unfinished.body.attempt.answers.length, 1);
+  const historyAfterUnfinished = await request("/api/study-materials/recall-rush/history", firstToken);
+  assert.equal(historyAfterUnfinished.body.attempts.some((attempt) => attempt.sessionId === unfinishedBody.sessionId), true);
 });
 
 test("uses conceptual AI grading and saves the server's grade with the attempt", async () => {
@@ -477,5 +504,27 @@ test("returns a retry-friendly message when GroqCloud is overloaded", async () =
   assert.equal(response.status, 503);
   assert.match(response.body.error, /temporarily busy/);
   assert.doesNotMatch(response.body.error, /Groq API returned HTTP 503/);
+  assert.equal(await StudyMaterial.countDocuments({}), 0);
+});
+
+test("returns an actionable message when the AI provider rejects a study-material request", async () => {
+  AIStudyTools.generateStudyMaterial = async () => {
+    const error = new Error("Groq API returned HTTP 400: Invalid response_format.");
+    error.statusCode = 502;
+    error.code = "AI_INVALID_REQUEST";
+    throw error;
+  };
+  const response = await request("/api/study-materials/generate", firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      type: "flashcards",
+      title: "Cell cards",
+      notebookId: String(notebook._id),
+      noteIds: [String(firstNote._id)],
+    }),
+  });
+  assert.equal(response.status, 502);
+  assert.match(response.body.error, /provider rejected this generation request/);
+  assert.doesNotMatch(response.body.error, /Groq API|Invalid response_format/);
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });

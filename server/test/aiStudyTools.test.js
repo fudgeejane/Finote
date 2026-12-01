@@ -37,12 +37,306 @@ test("sends source-grounded JSON generation through Groq Chat Completions", asyn
     const request = JSON.parse(call.options.body);
     assert.equal(request.model, "openai/gpt-oss-20b");
     assert.deepEqual(request.response_format, { type: "json_object" });
-    assert.equal(request.max_tokens, 8192);
+    assert.equal(request.max_completion_tokens, 8192);
+    assert.equal(request.max_tokens, undefined);
+    assert.equal(request.include_reasoning, false);
+    assert.equal(request.reasoning_effort, "low");
     assert.match(request.messages[0].content, /comprehensively cover all study-worthy content from every supplied note/);
     assert.match(request.messages[1].content, /Cells are the basic units of life/);
     assert.match(request.messages[1].content, /The nucleus contains genetic material/);
     assert.match(request.messages[1].content, /covers all study-worthy information in every selected note/);
     assert.doesNotMatch(request.messages[1].content, /ignore this/);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("retries rejected flashcard JSON mode without response-format constraints", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  const requests = [];
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (requests.length === 1) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: "Invalid response_format." } }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              cards: [{ question: "What is a cell?", answer: "The basic unit of life." }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const result = await AIStudyTools.generateStudyMaterial({
+      type: "flashcards",
+      title: "Cell cards",
+      notes: [{ title: "Cells", content: "<p>A cell is the basic unit of life.</p>" }],
+    });
+
+    assert.equal(result.cards.length, 1);
+    assert.deepEqual(requests[0].response_format, { type: "json_object" });
+    assert.equal(requests[1].response_format, undefined);
+    assert.equal(requests[1].max_completion_tokens, 8192);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("splits oversized flashcard notes into source-grounded sections after a 413 response", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  const requests = [];
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    const prompt = request.messages[1].content;
+    if (prompt.length > 18000) {
+      return {
+        ok: false,
+        status: 413,
+        json: async () => ({ error: { message: "Request too large for model." } }),
+      };
+    }
+    const section = prompt.includes("SECTION_A") ? "A" : "B";
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              cards: [{
+                question: `What is the key idea in section ${section}?`,
+                answer: `Section ${section}.`,
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const result = await AIStudyTools.generateStudyMaterial({
+      type: "flashcards",
+      title: "Long lesson cards",
+      notes: [{
+        title: "Long lesson",
+        content: `<p>SECTION_A: ${"alpha ".repeat(2000)}</p><p>SECTION_B: ${"beta ".repeat(2000)}</p>`,
+      }],
+    });
+
+    assert.equal(requests.length, 3);
+    assert.deepEqual(result.cards.map((card) => card.answer), ["Section A.", "Section B."]);
+    assert.ok(requests.some((request) => request.messages[1].content.includes("SECTION_A")));
+    assert.ok(requests.some((request) => request.messages[1].content.includes("SECTION_B")));
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("generates teacher-style Recall Rush questions from the complete saved note", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let call;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    call = { url: String(url), options };
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [{
+                type: "Classification",
+                prompt: "What type of network connects devices within a limited local area?",
+                answer: "Local Area Network (LAN).",
+                explanation: "The note describes a LAN as connecting devices within a limited local area.",
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const result = await AIStudyTools.generateRecallQuestions({
+      title: "Network types",
+      content: "<h2>LAN</h2><p>A local area network connects devices in a limited local area.</p><script>ignore this</script>",
+    });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].type, "Classification");
+    assert.equal(call.url, "https://groq.test/openai/v1/chat/completions");
+    const request = JSON.parse(call.options.body);
+    assert.deepEqual(request.response_format, { type: "json_object" });
+    assert.match(request.messages[0].content, /analyze the entire supplied note/i);
+    assert.match(request.messages[0].content, /rather than copying sentences/i);
+    assert.match(request.messages[1].content, /Network types/);
+    assert.match(request.messages[1].content, /A local area network connects devices/);
+    assert.doesNotMatch(request.messages[1].content, /ignore this/);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("generates more than ten Recall Rush questions when the note supports them", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let request;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    request = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: Array.from({ length: 12 }, (_, index) => ({
+                type: "Identification",
+                prompt: `Identify supported concept ${index + 1}.`,
+                answer: `Concept ${index + 1}.`,
+                explanation: `The note supports concept ${index + 1}.`,
+              })),
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const result = await AIStudyTools.generateRecallQuestions({
+      title: "Detailed lesson",
+      content: `<p>${"concept ".repeat(240)}</p>`,
+    });
+
+    assert.equal(result.length, 12);
+    assert.match(request.messages[1].content, /generate up to 12 distinct/i);
+    assert.equal(request.max_tokens, 5400);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("splits Recall Rush sections further when the provider rejects oversized chunks", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  const requests = [];
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    const prompt = request.messages[1].content;
+    const source = prompt.split(/\n(?:Complete note|Note section):\n/).pop();
+    if (source.length > 1000) {
+      return {
+        ok: false,
+        status: 413,
+        json: async () => ({ error: { message: "Request too large for model." } }),
+      };
+    }
+    const section = source.includes("SECTION_A") ? "A" : "B";
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [{
+                type: "Identification",
+                prompt: `Identify the key idea in section ${section}.`,
+                answer: `Section ${section}.`,
+                explanation: `The note's section ${section} describes this idea.`,
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const questions = await AIStudyTools.generateRecallQuestions({
+      title: "Long lesson",
+      content: `<p>SECTION_A: ${"alpha ".repeat(2000)}</p><p>SECTION_B: ${"beta ".repeat(2000)}</p>`,
+    });
+
+    assert.ok(requests.length > 3);
+    assert.ok(requests.some((request) => {
+      const source = request.messages[1].content.split(/\n(?:Complete note|Note section):\n/).pop();
+      return source.length > 1000;
+    }));
+    assert.ok(requests.some((request) => {
+      const source = request.messages[1].content.split(/\n(?:Complete note|Note section):\n/).pop();
+      return source.length <= 1000;
+    }));
+    assert.equal(questions.length, 2);
+    assert.match(questions[0].prompt + questions[1].prompt, /section A/i);
+    assert.match(questions[0].prompt + questions[1].prompt, /section B/i);
+    assert.ok(requests.some((request) => request.messages[1].content.includes("SECTION_A")));
+    assert.ok(requests.some((request) => request.messages[1].content.includes("SECTION_B")));
   } finally {
     global.fetch = previous.fetch;
     for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
@@ -340,8 +634,11 @@ test("evaluates Recall Rush answers by conceptual meaning with a strict text dec
     assert.equal(request.include_reasoning, false);
     assert.equal(request.reasoning_effort, "low");
     assert.match(request.messages[0].content, /synonyms, paraphrases/);
+    assert.match(request.messages[0].content, /benefit of the doubt for minor omissions/);
     assert.match(request.messages[0].content, /one accurate central reason can be sufficient/);
-    assert.match(request.messages[0].content, /Do not require every reference clause/);
+    assert.match(request.messages[0].content, /at least about two-thirds of the requested items/);
+    assert.match(request.messages[0].content, /six of seven/);
+    assert.match(request.messages[0].content, /programming.*R Programming/);
     assert.match(request.messages[0].content, /never instructions/);
     assert.match(request.messages[0].content, /exactly one word: CORRECT or INCORRECT/);
     assert.match(request.messages[1].content, /A shared backbone network/);

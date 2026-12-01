@@ -79,7 +79,7 @@ export default function Styling() {
 
     // Backgrounds (dark: secondary sits lighter than primary, like white on #FAFAFA in light)
     primaryBg: darkMode ? 'bg-[#171717]' : 'bg-[#FAFAFA]',
-    secondaryBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-[#F7F7F7]',
+    secondaryBg: darkMode ? 'bg-[#121212]' : 'bg-[#F7F7F7]',
     finniePageBg: darkMode ? 'bg-[#161616]' : 'bg-[#F5F6F8]',
     finniePanelBg: darkMode ? 'bg-[#1C1C1C]' : 'bg-white',
     finnieSidebarBg: darkMode ? 'bg-[#181818]' : 'bg-[#F8F9FB]',
@@ -137,7 +137,7 @@ export default function Styling() {
     streakIconBg: darkMode ? 'bg-orange-950/60' : 'bg-orange-100',
     streakIconText: darkMode ? 'text-orange-400' : 'text-orange-600',
     headerBg: darkMode
-      ? 'bg-[#121212]/70 backdrop-blur-xl border-b border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.4)]'
+      ? 'bg-[#0A0A0A]/70 backdrop-blur-xl border-b border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.4)]'
       : 'bg-white/70 backdrop-blur-xl border-b border-black/5 shadow-[0_8px_32px_rgba(15,23,42,0.08)]',
     headerNavText: darkMode
       ? 'text-gray-300 hover:text-blue-400'
@@ -149,7 +149,7 @@ export default function Styling() {
 
     // Hovers
     primaryBgHover: darkMode ? 'hover:bg-[#1f1f1f] cursor-pointer' : 'hover:bg-[#f0f0f0] cursor-pointer',
-    secondaryBgHover: darkMode ? 'hover:bg-[#262626] cursor-pointer' : 'hover:bg-[#EDEDED] cursor-pointer',
+    secondaryBgHover: darkMode ? 'hover:bg-[#1A1A1A] cursor-pointer' : 'hover:bg-[#EDEDED] cursor-pointer',
     headerHover: darkMode ? 'hover:bg-[#2e2e2e]' : 'hover:bg-[#f0f0f0]',
 
     secondaryBgActive: darkMode ? 'bg-[#262626]' : 'bg-[#EDEDED]',
@@ -221,7 +221,7 @@ export default function Styling() {
     yellowBg: darkMode ? 'bg-yellow-500/20' : 'bg-yellow-100',
     yellowBg2: darkMode ? 'bg-yellow-500/15' : 'bg-yellow-200/50',
     redBg: darkMode ? 'bg-red-700 text-white' : 'bg-red-600 text-white',
-    redBg2: darkMode ? 'bg-red-500/20' : 'bg-red-200/50',
+    redBg2: darkMode ? 'bg-red-400/20' : 'bg-red-200/50',
     blueBg: darkMode ? 'bg-blue-500/20' : 'bg-blue-100',
     blueBg2: darkMode ? 'bg-blue-500/20' : 'bg-blue-200/50',
     cyanBg: darkMode ? 'bg-cyan-500/20' : 'bg-cyan-100',
@@ -230,7 +230,7 @@ export default function Styling() {
     pinkBg2: darkMode ? 'bg-pink-500/20' : 'bg-pink-200/50',
     tealBg: darkMode ? 'bg-teal-500/20' : 'bg-teal-100',
     tealBg2: darkMode ? 'bg-teal-500/20' : 'bg-teal-200/50',
-    greenBg2: darkMode ? 'bg-green-500/20' : 'bg-green-200/50',
+    greenBg2: darkMode ? 'bg-green-400/20' : 'bg-green-200/50',
     grayBg: darkMode ? 'bg-[#242526]/90' : 'bg-gray-100',
     grayBg2: darkMode ? 'bg-gray-500/10' : 'bg-gray-200/50',
     purpleBg2: darkMode ? 'bg-purple-500/20' : 'bg-purple-200/50',

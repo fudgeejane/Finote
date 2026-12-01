@@ -28,7 +28,7 @@ export default function StudyControls({
             <button
                 type="button"
                 onClick={onFinish}
-                className={`inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-lg px-3 py-2 text-sm ${styles.buttonFrost}`}
+                className={`inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-lg px-3 py-2 text-sm ${styles.buttonDanger}`}
             >
                 <Square className="h-4 w-4 shrink-0" />
                 Finish session
