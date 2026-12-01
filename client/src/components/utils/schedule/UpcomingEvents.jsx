@@ -474,92 +474,116 @@ export function UpcomingEventModal({ initial = {}, classes = [], styles: provide
             )}
 
             {/* Reminders */}
-            <fieldset className={`space-y-3 rounded-lg border p-3 ${styles.border}`}>
-              <legend className={`px-1 text-sm font-medium ${styles.secondaryText}`}>Reminders</legend>
-              <p className={`text-xs ${styles.secondaryText}`}>
-                Reminders use your in-app and email notification preferences.
-              </p>
+            <fieldset className={`rounded-lg border p-3 ${styles.border}`}>
+              <legend className={`px-1 text-sm font-medium ${styles.secondaryText}`}>
+                Email reminders
+              </legend>
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.reminders.length > 0}
+                  onChange={(e) =>
+                    set(
+                      "reminders",
+                      e.target.checked
+                        ? form.reminders.length > 0
+                          ? form.reminders
+                          : [{ amount: 15, unit: "minutes" }]
+                        : [],
+                    )
+                  }
+                  className={`mt-0.5 rounded border ${styles.border} accent-blue-600`}
+                />
+                <span>
+                  <span className="block font-medium">Email me a reminder</span>
+                  <span className={`mt-0.5 block text-xs ${styles.secondaryText}`}>
+                    Sent to your verified account email.
+                  </span>
+                </span>
+              </label>
 
-              {form.reminders.map((reminder, index) => (
-                <div key={index} className="flex min-w-0 flex-nowrap items-center gap-2">
-                  <label className="sr-only" htmlFor={`reminder-amount-${index}`}>
-                    Reminder amount
-                  </label>
-                  <input
-                    id={`reminder-amount-${index}`}
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={reminder.amount}
-                    onChange={(e) => setReminder(index, "amount", Number(e.target.value))}
-                    className={`w-20 shrink-0 rounded-lg border px-2 py-2 ${styles.border} ${styles.input}`}
-                  />
+              {form.reminders.length > 0 && (
+                <div className="mt-3 space-y-3">
+                  <span className={`mb-1.5 block text-sm font-medium ${styles.secondaryText}`}>
+                    Send reminder
+                  </span>
+                  {form.reminders.map((reminder, index) => (
+                    <div key={index} className="flex min-w-0 flex-nowrap items-center gap-2">
+                      <label className="sr-only" htmlFor={`reminder-amount-${index}`}>
+                        Reminder amount
+                      </label>
+                      <input
+                        id={`reminder-amount-${index}`}
+                        type="number"
+                        min="1"
+                        max="365"
+                        value={reminder.amount}
+                        onChange={(e) => setReminder(index, "amount", Number(e.target.value))}
+                        className={`w-20 shrink-0 rounded-lg border px-2 py-2.5 ${styles.border} ${styles.input}`}
+                      />
 
-                  <label className="sr-only" htmlFor={`reminder-unit-${index}`}>
-                    Reminder unit
-                  </label>
-                  <select
-                    id={`reminder-unit-${index}`}
-                    value={reminder.unit}
-                    onChange={(e) => setReminder(index, "unit", e.target.value)}
-                    className={`min-w-0 flex-1 rounded-lg border px-2 py-2 ${styles.border} ${styles.input}`}
-                  >
-                    {REMINDER_UNITS.map((unit) => (
-                      <option key={unit} value={unit}>
-                        {unit}
-                      </option>
-                    ))}
-                  </select>
+                      <label className="sr-only" htmlFor={`reminder-unit-${index}`}>
+                        Reminder unit
+                      </label>
+                      <select
+                        id={`reminder-unit-${index}`}
+                        value={reminder.unit}
+                        onChange={(e) => setReminder(index, "unit", e.target.value)}
+                        className={`min-w-0 flex-1 rounded-lg border px-3 py-2.5 ${styles.border} ${styles.input}`}
+                      >
+                        {REMINDER_UNITS.map((unit) => (
+                          <option key={unit} value={unit}>
+                            {unit}
+                          </option>
+                        ))}
+                      </select>
 
-                  <span className={`shrink-0 whitespace-nowrap text-xs ${styles.secondaryText}`}>before</span>
+                      <span className={`shrink-0 whitespace-nowrap text-xs ${styles.secondaryText}`}>before</span>
+                    </div>
+                  ))}
 
-                  <button
-                    type="button"
-                    aria-label={`Remove reminder ${index + 1}`}
-                    onClick={() => set("reminders", form.reminders.filter((_, i) => i !== index))}
-                    className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-2 text-sm ${styles.buttonFrost}`}
-                  >
-                    Remove reminder
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={form.reminders.length >= 10}
+                      onClick={() => set("reminders", [...form.reminders, { amount: 1, unit: "hours" }])}
+                      className={`rounded-lg px-3 py-2 text-sm ${styles.buttonFrost} disabled:opacity-50`}
+                    >
+                      Add reminder
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Remove last reminder"
+                      onClick={() => set("reminders", form.reminders.slice(0, -1))}
+                      className={`rounded-lg px-3 py-2 text-sm ${styles.buttonFrost}`}
+                    >
+                      Remove reminder
+                    </button>
+                  </div>
                 </div>
-              ))}
-
-              {!form.id && (
-                <button
-                  type="button"
-                  disabled={form.reminders.length >= 10}
-                  onClick={() => set("reminders", [...form.reminders, { amount: 1, unit: "hours" }])}
-                  className={`rounded-lg px-3 py-2 text-sm ${styles.buttonFrost} disabled:opacity-50`}
-                >
-                  Add reminder
-                </button>
               )}
             </fieldset>
-
-            <div className={`rounded-lg border ${styles.headerBg} ${styles.border} ${styles.primaryText} p-4`}>
+            {form.id && (
+              <div className={`rounded-lg border ${styles.headerBg} ${styles.border} ${styles.primaryText} p-4`}>
                 <div className="flex items-start gap-3">
                   <div>
-                    <h2 className={`text-lg font-bold ${styles.redText}`}>
-                      Danger Zone
-                    </h2>
+                    <h2 className={`text-lg font-bold ${styles.redText}`}>Danger Zone</h2>
                     <p className={`mt-1 text-sm ${styles.secondaryText}`}>
                       These actions are permanent and cannot be undone. This will permanently remove this event.
                     </p>
                   </div>
                 </div>
-                {form.id && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onDelete(form)}
-                    className={`mt-4 text-center min-w-28 text-center py-2 rounded-lg border text-sm ${styles.buttonDanger} disabled:opacity-50`}
-                  >
-                    {busy ? "Deleting..." : "Delete Event"}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDelete(form)}
+                  className={`mt-4 min-w-28 rounded-lg border py-2 text-center text-sm ${styles.buttonDanger} disabled:opacity-50`}
+                >
+                  {busy ? "Deleting..." : "Delete Event"}
+                </button>
               </div>
+            )}
           </div>
-
           <footer className={`flex items-center justify-end gap-2 border-t p-4 ${styles.border}`}>
             <button
               type="button"

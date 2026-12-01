@@ -7,6 +7,7 @@ const notificationSchema = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 120 },
   message: { type: String, required: true, maxlength: 300 },
   href: { type: String, required: true, maxlength: 500 },
+  reminderData: { type: mongoose.Schema.Types.Mixed, default: null },
   inAppEnabled: { type: Boolean, default: true },
   occurredAt: { type: Date, required: true, default: Date.now },
   readAt: { type: Date, default: null },

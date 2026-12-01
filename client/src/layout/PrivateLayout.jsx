@@ -566,13 +566,13 @@ export default function PrivateLayout() {
                     zIndex: 10000,
                     ...notificationsPosition,
                   }}
-                  className={`fixed flex min-h-[min(18rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
+                  className={`fixed flex min-h-[min(16rem,calc(100dvh-3rem))] max-h-[min(24rem,calc(100dvh-3rem))] flex-col overflow-hidden rounded-lg border shadow-xl ${styles.border} ${styles.secondaryBg}`}
                 >
                   <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 ${styles.border}`}>
                     <p className="font-semibold">Notifications</p>
                     {unreadCount > 0 && <button type="button" className={`text-xs ${styles.blueText}`} onClick={async () => { try { const result = await apiRequest("/notifications/all/read", { method: "PATCH", body: "{}" }); setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); setUnreadCount(result.unreadCount); } catch { loadNotifications(); } }}>Mark all read</button>}
                   </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" aria-live="polite">
+                  <div className="notification-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
                     {notificationsLoading && notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>Loading notifications…</p> : notifications.length === 0 ? <p className={`p-5 text-center text-sm ${styles.sidebarMutedText}`}>You’re all caught up.</p> : notifications.map((item) => <button key={item._id} type="button" onClick={() => markNotificationRead(item)} className={`block w-full border-b px-4 py-3 text-left last:border-0 ${styles.border} ${styles.secondaryBgHover} ${!item.readAt ? "bg-blue-500/5" : ""}`}>
                       <span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-blue-500"}`} aria-hidden="true" /><span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className={`mt-0.5 block text-xs ${styles.sidebarMutedText}`}>{item.message}</span><time className={`mt-1 block text-[10px] ${styles.sidebarMutedText}`} dateTime={item.createdAt || item.occurredAt}>{formatNotificationTime(item.createdAt || item.occurredAt, notificationClock)}</time></span></span>
                     </button>)}

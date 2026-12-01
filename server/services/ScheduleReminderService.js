@@ -63,6 +63,22 @@ async function processDueReminders(now = new Date()) {
           title: `Upcoming class: ${schedule.subject}`,
           message: `${schedule.subject} starts in ${lead}, at ${classTime}.`,
           href: "/schedule",
+          reminderData: {
+            subject: schedule.subject,
+            code: schedule.code,
+            occurrence,
+            startTime: schedule.startTime,
+            endTime: schedule.endTime,
+            reminderMinutes: schedule.reminder,
+            timezone: schedule.timezone,
+            instructor: schedule.instructor,
+            room: schedule.room,
+            building: schedule.building,
+            type: schedule.type,
+            section: schedule.section,
+            days: schedule.days,
+            notes: schedule.notes,
+          },
           occurredAt: now,
         });
         await ScheduleReminder.updateOne({ _id: delivery._id, status: "sending" }, { $set: { status: "sent" } });
@@ -129,6 +145,17 @@ async function processDueEventReminders(now = new Date()) {
           title: `Upcoming event: ${event.title}`,
           message: `${event.title} starts in ${reminderLabel(reminder)}, ${eventWhen}.`,
           href: "/schedule",
+          reminderData: {
+            title: event.title,
+            description: event.description,
+            location: event.location,
+            startsAt: event.startsAt,
+            endsAt: event.endsAt,
+            allDay: event.allDay,
+            timezone: event.timezone,
+            reminderAmount: reminder.amount,
+            reminderUnit: reminder.unit,
+          },
           occurredAt: now,
         });
         await EventReminder.updateOne({ _id: delivery._id, status: "sending" }, { $set: { status: "sent" } });

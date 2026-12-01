@@ -4,13 +4,13 @@ const { sendNotificationEmail } = require("./EmailService");
 
 const preferenceKey = { "exam-result": "examResult", "class-reminder": "classReminder", "event-reminder": "eventReminder", "account-security": "accountSecurity" };
 
-async function createNotification({ user: userId, dedupeKey, type, title, message, href, occurredAt = new Date() }) {
+async function createNotification({ user: userId, dedupeKey, type, title, message, href, occurredAt = new Date(), reminderData = null }) {
   const user = await User.findById(userId).select("notificationPreferences").lean();
   if (!user) return null;
   const preference = user.notificationPreferences?.[preferenceKey[type]] || {};
   try {
     return await Notification.create({
-      user: userId, dedupeKey, type, title, message, href, occurredAt,
+      user: userId, dedupeKey, type, title, message, href, occurredAt, reminderData,
       inAppEnabled: preference.inApp !== false,
       email: { status: preference.email === false ? "disabled" : "pending", attempts: 0, retryAt: new Date() },
       ...(preference.inApp === false ? { readAt: new Date() } : {}),

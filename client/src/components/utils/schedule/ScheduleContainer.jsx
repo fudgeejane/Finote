@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgePlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { DAYS, timeLabel } from "./ScheduleUtils";
 
 function dateKey(date) {
@@ -99,8 +99,8 @@ export default function ScheduleContainer({
           >
             <ChevronRight size={18} aria-hidden="true" />
           </button>
-          <button type="button" onClick={onAdd} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm ${styles.buttonFrost}`}>
-            <BadgePlus size={16} aria-hidden="true" /> Add Schedule
+          <button type="button" onClick={onAdd} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${styles.buttonPrimary}`}>
+            <CalendarPlus size={16} aria-hidden="true" /> Add Schedule
           </button>
         </div>
       </header>
