@@ -101,7 +101,6 @@ export function useSchedule() {
             setModal(null);
             toast.success(isEdit ? "Schedule updated." : "Schedule added.");
         } catch (requestError) {
-            setError(requestError.message || "Could not save schedule.");
             toast.error(requestError.message || "Could not save schedule.");
         } finally {
             setBusy(false);
@@ -118,7 +117,6 @@ export function useSchedule() {
             setDeleteTarget(null);
             toast.success("Schedule deleted.");
         } catch (requestError) {
-            setError(requestError.message || "Could not delete schedule.");
             toast.error(requestError.message || "Could not delete schedule.");
         } finally {
             setBusy(false);
@@ -142,7 +140,6 @@ export function useSchedule() {
             toast.success(isEdit ? "Event updated." : "Event added.");
             return true;
         } catch (requestError) {
-            setError(requestError.message || "Could not save event.");
             toast.error(requestError.message || "Could not save event.");
             return false;
         } finally {
@@ -159,7 +156,6 @@ export function useSchedule() {
             toast.success("Event deleted.");
             return true;
         } catch (requestError) {
-            setError(requestError.message || "Could not delete event.");
             toast.error(requestError.message || "Could not delete event.");
             return false;
         } finally {

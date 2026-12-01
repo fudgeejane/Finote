@@ -8,7 +8,6 @@ export default function DurationSettingsModal({
     study,
     breakTime,
     saving = false,
-    error = "",
     onCancel,
     onSave,
 }) {
@@ -55,12 +54,6 @@ export default function DurationSettingsModal({
                         disabled={saving}
                     />
                 </div>
-
-                {error && (
-                    <p role="alert" className={`mt-4 text-sm ${styles.studyDanger}`}>
-                        {error}
-                    </p>
-                )}
 
                 <div className="mt-8 flex items-center gap-2 justify-end">
                     <button 

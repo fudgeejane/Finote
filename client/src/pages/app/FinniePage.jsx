@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
+import toast from "react-hot-toast";
 import Styling from "../../components/theme/Styling";
 import FinnieComposer from "../../components/utils/finnie/FinnieComposer";
 import FinnieDeleteDialog from "../../components/utils/finnie/FinnieDeleteDialog";
@@ -29,7 +30,6 @@ export default function FinniePage() {
     const [renameTarget, setRenameTarget] = useState(null);
     const [renameTitle, setRenameTitle] = useState("");
     const [renaming, setRenaming] = useState(false);
-    const [renameError, setRenameError] = useState("");
     const bottomRef = useRef(null);
     const textareaRef = useRef(null);
     const menuRef = useRef(null);
@@ -187,9 +187,9 @@ export default function FinniePage() {
                 setLoadingConversation(false);
             }
             setDeleteTarget(null);
+            toast.success("Conversation deleted.");
         } catch (requestError) {
-            setError(requestError.message || "This conversation could not be deleted.");
-            setDeleteTarget(null);
+            toast.error(requestError.message || "This conversation could not be deleted.");
         } finally {
             setDeleting(false);
         }
@@ -199,7 +199,6 @@ export default function FinniePage() {
         setOpenMenuId("");
         setRenameTarget(chat);
         setRenameTitle(chat.title);
-        setRenameError("");
     };
 
     const saveConversationName = async (event) => {
@@ -208,7 +207,6 @@ export default function FinniePage() {
         if (!renameTarget || renaming || !title) return;
 
         setRenaming(true);
-        setRenameError("");
         try {
             const { conversation } = await apiRequest(
                 `/finnie/conversations/${encodeURIComponent(renameTarget.id)}`,
@@ -220,8 +218,9 @@ export default function FinniePage() {
                     : item
             )));
             setRenameTarget(null);
+            toast.success("Chat renamed.");
         } catch (requestError) {
-            setRenameError(requestError.message || "This chat could not be renamed. Please try again.");
+            toast.error(requestError.message || "This chat could not be renamed. Please try again.");
         } finally {
             setRenaming(false);
         }
@@ -337,12 +336,10 @@ export default function FinniePage() {
                 chat={renameTarget}
                 title={renameTitle}
                 renaming={renaming}
-                error={renameError}
                 onTitleChange={setRenameTitle}
                 onCancel={() => {
                     if (renaming) return;
                     setRenameTarget(null);
-                    setRenameError("");
                 }}
                 onConfirm={saveConversationName}
                 styles={styles}

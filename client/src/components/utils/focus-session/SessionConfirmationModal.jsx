@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import toast from "react-hot-toast";
 import Styling from "../../theme/Styling";
 import { formatDuration } from "../../../features/focus-session/utils/focusSessionUtils";
 import useDialogFocus from "../study tools/useDialogFocus";
@@ -17,6 +18,10 @@ export default function SessionConfirmationModal({
     const styles = Styling();
     const dialogRef = useRef(null);
     useDialogFocus(dialogRef, onCancel, false, true);
+
+    useEffect(() => {
+        if (notesError) toast.error(notesError);
+    }, [notesError]);
 
     const canStart = validation.valid
         && notesCount > 0
@@ -62,11 +67,6 @@ export default function SessionConfirmationModal({
                             </p>
                         </div>
 
-                        {notesError && (
-                            <p role="alert" className={`mt-4 rounded-lg border p-3 text-sm ${styles.studyDanger}`}>
-                                {notesError}
-                            </p>
-                        )}
                         {!notesError && notesCount === 0 && (
                             <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${styles.studyInfo}`}>
                                 This notebook has no notes yet. Add at least one note before starting a focus session.

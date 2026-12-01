@@ -6,7 +6,7 @@ import MockExamModal from "../../components/utils/study tools/MockExamModal";
 
 export default function StudyMaterialsPage({ className = "" }) {
     const styles = Styling();
-    const { canCreate, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, generateMaterial, initialNoteId, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools("mock-exams");
+    const { canCreate, deleteDialogRef, deleteItem, deleteMaterial, deleting, generateMaterial, initialNoteId, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools("mock-exams");
     const materialsGridClass = "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3";
     return (
         <div className={`mx-auto w-full space-y-4 ${className} ${styles.primaryText}`}>
@@ -147,7 +147,6 @@ export default function StudyMaterialsPage({ className = "" }) {
                                                                 e.preventDefault();
                                                                 e.stopPropagation();
 
-                                                                setDeleteError("");
                                                                 setDeleteItem({
                                                                     ...item,
                                                                     type: item.type || "mock-exams",
@@ -234,9 +233,6 @@ export default function StudyMaterialsPage({ className = "" }) {
                         <p id="delete-material-description" className={`mt-2 text-sm ${styles.secondaryText}`}>
                             "{deleteItem.title}" will be permanently deleted. This action cannot be undone.
                         </p>
-                        {deleteError && (
-                            <p role="alert" className={`mt-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>{deleteError}</p>
-                        )}
                         <div className="mt-5 flex justify-end gap-2">
                             <button
                                 type="button"

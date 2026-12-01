@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { shuffledIndices } from "./flashcardHelpers";
+import showStudyToast from "../../components/utils/study tools/studyToast.js";
 
 const MIN_STUDY_LOADING_MS = 2000;
 
@@ -17,9 +18,7 @@ export function useFlashcards() {
     const [reviewOnly, setReviewOnly] = useState(false);
     const [reviewIndices, setReviewIndices] = useState({ materialId: null, indices: [] });
     const [flipStarted, setFlipStarted] = useState(false);
-    const [activityError, setActivityError] = useState("");
     const [saveStatus, setSaveStatus] = useState("saved");
-    const [saveError, setSaveError] = useState("");
     const [saveRetry, setSaveRetry] = useState(0);
     const completionEventRef = useRef("");
     const saveRequestRef = useRef(0);
@@ -162,7 +161,7 @@ export function useFlashcards() {
 
     const completeRound = async () => {
         if (cardIndices.some((index) => !["got-it", "review-again"].includes(ratings.byCard[index]))) {
-            setActivityError("Rate every card in this round before completing it.");
+            showStudyToast("Rate every card in this round before completing it.", { kind: "error" });
             return;
         }
         const eventId = completionEventRef.current || crypto.randomUUID();
@@ -171,8 +170,9 @@ export function useFlashcards() {
         setProgress({ materialId, cardIndex, showAnswer: false, complete: true, sessionId: eventId });
         try {
             await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/sessions`, { method: "POST", body: JSON.stringify({ sessionId: eventId, indices: cardIndices, ratings: ratings.byCard, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }) });
-            setActivityError("");
-        } catch (error) { setActivityError(error.message); }
+        } catch (error) {
+            showStudyToast(error.message || "Study activity could not be recorded.", { kind: "error", actionLabel: "Retry", onAction: () => void completeRound() });
+        }
     };
 
     const rateCard = (rating) => {
@@ -220,12 +220,16 @@ export function useFlashcards() {
         setProgress({ materialId, cardIndex: 0, showAnswer: false, complete: false });
     };
 
+    const retrySave = useCallback(() => {
+        setSaveStatus("pending");
+        setSaveRetry((current) => current + 1);
+    }, []);
+
     useEffect(() => {
         if (!material || progress.materialId !== materialId) return;
         const requestId = ++saveRequestRef.current;
         const timer = setTimeout(async () => {
             setSaveStatus("saving");
-            setSaveError("");
             try {
                 await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/progress`, {
                     method: "PUT",
@@ -243,7 +247,11 @@ export function useFlashcards() {
             } catch (error) {
                 if (saveRequestRef.current === requestId) {
                     setSaveStatus("error");
-                    setSaveError(error.message);
+                    showStudyToast(`Progress could not be saved: ${error.message || "Please try again."}`, {
+                        kind: "error",
+                        actionLabel: "Retry save",
+                        onAction: retrySave,
+                    });
                 }
             }
         }, 300);
@@ -251,17 +259,12 @@ export function useFlashcards() {
             clearTimeout(timer);
             if (saveRequestRef.current === requestId) saveRequestRef.current += 1;
         };
-    }, [apiRequest, material, materialId, progress, ratings, cardOrder, reviewOnly, reviewIndices, saveRetry]);
-
+    }, [apiRequest, material, materialId, progress, ratings, cardOrder, reviewOnly, reviewIndices, saveRetry, retrySave]);
 
     const updateProgress = (nextProgress) => {
         setSaveStatus("pending");
         setProgress(nextProgress);
     };
-    const retrySave = () => {
-        setSaveStatus("pending");
-        setSaveRetry((current) => current + 1);
-    };
 
-    return { activityError, cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, saveError, saveStatus, retrySave, setFlipStarted, setProgress: updateProgress, showAnswer, shuffle };
+    return { cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, saveStatus, setFlipStarted, setProgress: updateProgress, showAnswer, shuffle };
 }

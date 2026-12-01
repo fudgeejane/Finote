@@ -1,6 +1,7 @@
 import { Brain, ChevronDown, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Styling from "../../theme/Styling";
+import showStudyToast from "../study tools/studyToast.js";
 
 function NoteInsights({
     apiRequest,
@@ -15,7 +16,6 @@ function NoteInsights({
     const noteTitle = note.title || "Untitled note";
     const [loading, setLoading] = useState(false);
     const [progress, setProgress] = useState(0);
-    const [error, setError] = useState("");
     const requestRef = useRef(null);
     const progressIntervalRef = useRef(null);
     const completionTimeoutRef = useRef(null);
@@ -33,7 +33,6 @@ function NoteInsights({
         requestRef.current = controller;
         setLoading(true);
         setProgress(0);
-        setError("");
 
         progressIntervalRef.current = window.setInterval(() => {
             setProgress((currentProgress) => Math.min(currentProgress + 3, 90));
@@ -70,7 +69,12 @@ function NoteInsights({
             if (!controller.signal.aborted) setLoading(false);
         } catch (requestError) {
             if (!controller.signal.aborted) {
-                setError(requestError.message || "Could not generate insights for this note.");
+                const message = requestError.message || "Could not generate insights for this note.";
+                showStudyToast(message, {
+                    kind: "error",
+                    actionLabel: "Retry",
+                    onAction: () => void generateInsights(),
+                });
                 setLoading(false);
             }
         } finally {
@@ -135,19 +139,6 @@ function NoteInsights({
                                     style={{ width: `${progress}%` }}
                                 />
                             </div>
-                        </div>
-                    )}
-
-                    {error && (
-                        <div role="alert" className={`text-sm ${styles.redText}`}>
-                            <p>{error}</p>
-                            <button
-                                type="button"
-                                onClick={generateInsights}
-                                className="mt-2 font-semibold underline"
-                            >
-                                Try again
-                            </button>
                         </div>
                     )}
 

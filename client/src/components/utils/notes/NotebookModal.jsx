@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Styling from "../../theme/Styling";
 
-export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDelete, busy = false, error = "" }) {
+export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDelete, busy = false }) {
     const styles = Styling();
     const [title, setTitle] = useState(mode === "edit" ? notebook?.title ?? "" : "");
 
@@ -63,12 +63,6 @@ export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDel
                             </label>
                         )}
                     </div>
-
-                    {error && (
-                        <p role="alert" className="mx-6 mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600">
-                            {error}
-                        </p>
-                    )}
 
                     <footer className="flex justify-end gap-2 px-6 py-5">
                         <button type="button" onClick={onClose} disabled={busy} className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost}`}>

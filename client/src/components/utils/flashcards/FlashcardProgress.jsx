@@ -8,8 +8,6 @@ export default function FlashcardProgress({
     ratedCount,
     reviewCount,
     reviewOnly,
-    retrySave,
-    saveError,
     saveStatus,
     styles,
 }) {
@@ -50,14 +48,6 @@ export default function FlashcardProgress({
                     {gotItCount} marked as known
                 </p>
             </div>
-            {saveStatus === "error" && saveError && (
-                <div role="alert" className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${styles.studyDanger}`}>
-                    <span>Progress could not be saved: {saveError}</span>
-                    <button type="button" onClick={retrySave} className={`rounded px-2 py-1 font-medium underline ${styles.studyFocusRing}`}>
-                        Retry save
-                    </button>
-                </div>
-            )}
         </div>
     );
 }

@@ -102,7 +102,6 @@ export default function NotesGlossaryModal({
                             </div>
                         </div>
                     )}
-                    {insightsError && <p role="alert" className={`mb-4 rounded-lg border p-4  text-sm ${styles.redBg2} ${styles.redBorder}`}>{insightsError}</p>}
                     {progressComplete && (
                         <>
                             {glossary.sourceTruncated && <p className={`mb-4 rounded-lg border p-3 text-xs ${styles.secondaryText} ${styles.border} ${styles.headerBg}`}>This note is long, so Finnie sampled sections from across it. These insights may not cover every detail.</p>}

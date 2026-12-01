@@ -2,7 +2,6 @@ export default function FinnieRenameDialog({
     chat,
     title,
     renaming,
-    error,
     onTitleChange,
     onCancel,
     onConfirm,
@@ -44,7 +43,6 @@ export default function FinnieRenameDialog({
                         disabled={renaming}
                         className={`mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm ${styles.input}`}
                     />
-                    {error && <p className="mt-2 text-sm text-red-500" role="alert">{error}</p>}
                     <div className="mt-5 flex justify-end gap-2">
                         <button
                             className={`rounded-lg px-4 py-2 text-sm font-semibold ${styles.buttonFrost}`}

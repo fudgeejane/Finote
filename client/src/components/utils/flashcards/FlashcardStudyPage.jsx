@@ -10,7 +10,6 @@ import { Link } from "react-router-dom";
 export default function FlashcardStudyPage() {
     const styles = Styling();
     const {
-        activityError,
         cardIndex,
         cardIndices,
         cardRating,
@@ -31,9 +30,7 @@ export default function FlashcardStudyPage() {
         reviewCount,
         reviewMissed,
         reviewOnly,
-        saveError,
         saveStatus,
-        retrySave,
         setFlipStarted,
         setProgress,
         showAnswer,
@@ -108,8 +105,6 @@ export default function FlashcardStudyPage() {
                                 ratedCount={ratedCount}
                                 reviewCount={reviewCount}
                                 reviewOnly={reviewOnly}
-                                retrySave={retrySave}
-                                saveError={saveError}
                                 saveStatus={saveStatus}
                                 styles={styles}
                             />
@@ -120,8 +115,6 @@ export default function FlashcardStudyPage() {
                         <section className="flex flex-col items-center" aria-label="Flashcard study">
                             {complete ? (
                                 <FlashcardCompletion
-                                    activityError={activityError}
-                                    completeRound={completeRound}
                                     gotItCount={gotItCount}
                                     restart={restart}
                                     reviewCount={reviewCount}
@@ -131,7 +124,6 @@ export default function FlashcardStudyPage() {
                                 />
                             ) : currentCard ? (
                                 <FlashcardCard
-                                    activityError={activityError}
                                     cardIndex={cardIndex}
                                     cardIndices={cardIndices}
                                     cardRating={cardRating}

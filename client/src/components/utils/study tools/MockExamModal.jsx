@@ -21,7 +21,6 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate, i
     const [questionTypes, setQuestionTypes] = useState(QUESTION_TYPES);
     const [instructions, setInstructions] = useState("");
     const [loading, setLoading] = useState(false);
-    const [generationError, setGenerationError] = useState("");
 
     const notebookNotes = notes.filter((note) => note.notebookId === selectedNotebookId);
     const selectedNotebook = notebooks.find((notebook) => notebook.id === selectedNotebookId);
@@ -61,7 +60,6 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate, i
 
     const generate = async () => {
         if (loading || !canGenerate) return;
-        setGenerationError("");
         setLoading(true);
         try {
             await onGenerate({
@@ -76,7 +74,6 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate, i
             showStudyToast("Mock exam generated and saved.");
         } catch (error) {
             const message = error.message || "Unable to generate your mock exam. Please try again.";
-            setGenerationError(message);
             showStudyToast(message, { kind: "error", actionLabel: "Retry", onAction: () => void generate() });
             setLoading(false);
         }
@@ -244,11 +241,6 @@ export default function MockExamModal({ notes, notebooks, onClose, onGenerate, i
                     </div>
 
                     <footer className={`border-t p-4 ${styles.border}`}>
-                        {generationError && (
-                            <p role="alert" className={`mb-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>
-                                {generationError}
-                            </p>
-                        )}
                         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                             <button 
                                 type="button" 

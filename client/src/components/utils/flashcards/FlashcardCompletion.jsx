@@ -2,8 +2,6 @@ import { Check, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function FlashcardCompletion({
-    activityError,
-    completeRound,
     gotItCount,
     restart,
     reviewCount,
@@ -22,12 +20,6 @@ export default function FlashcardCompletion({
             <p className={`mt-2 text-sm ${styles.secondaryText}`}>
                 {gotItCount} got it · {reviewCount} to review · {reviewOnly ? "Focused missed-card review finished." : "Full-deck round finished."}
             </p>
-            {activityError && (
-                <div role="alert" className={`mx-auto mt-4 max-w-lg rounded-lg border p-3 text-sm ${styles.studyDanger}`}>
-                    <p>Round complete, but study activity could not be recorded.</p>
-                    <button type="button" onClick={completeRound} className="mt-2 underline">Retry activity</button>
-                </div>
-            )}
             <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {reviewCount > 0 && (
                     <button

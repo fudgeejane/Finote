@@ -200,7 +200,6 @@ export default function DashboardPage() {
                     onSubmit={modal.mode === "edit" ? editNotebook : createNotebook}
                     onDelete={deleteNotebook}
                     busy={busy}
-                    error={error}
                 />
             )}
         </div>

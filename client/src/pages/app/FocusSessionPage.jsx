@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
 import { useBlocker } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
@@ -68,7 +69,6 @@ export default function FocusSessionPage() {
     const { study, breakTime } = getFocusSettings(user?.focusSessionSettings);
     const [timeConfigOpen, setTimeConfigOpen] = useState(false);
     const [settingsSaving, setSettingsSaving] = useState(false);
-    const [settingsError, setSettingsError] = useState("");
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [exitOpen, setExitOpen] = useState(false);
     const [activeSession, setActiveSession] = useState(null);
@@ -132,7 +132,6 @@ export default function FocusSessionPage() {
         };
 
         setSettingsSaving(true);
-        setSettingsError("");
 
         try {
             const response = await apiRequest("/users/focus-session-settings", {
@@ -147,14 +146,14 @@ export default function FocusSessionPage() {
                 ? { ...currentUser, focusSessionSettings: response.settings }
                 : currentUser);
             setTimeConfigOpen(false);
+            toast.success("Focus session settings saved.");
         } catch (error) {
-            setSettingsError(error.message || "Could not save focus session settings.");
+            toast.error(error.message || "Could not save focus session settings.");
         } finally {
             setSettingsSaving(false);
         }
     }, [
         apiRequest,
-        setSettingsError,
         setSettingsSaving,
         setTimeConfigOpen,
         setUser,
@@ -308,7 +307,6 @@ export default function FocusSessionPage() {
                     selectedNotebookId={sessionData.selectedNotebookId}
                     onSelectNotebook={configureNotebook}
                     onConfigureTime={() => {
-                        setSettingsError("");
                         setTimeConfigOpen(true);
                     }}
                     loading={sessionData.loading}
@@ -321,7 +319,6 @@ export default function FocusSessionPage() {
                     study={study}
                     breakTime={breakTime}
                     saving={settingsSaving}
-                    error={settingsError}
                     onCancel={() => setTimeConfigOpen(false)}
                     onSave={saveTimeSettings}
                 />

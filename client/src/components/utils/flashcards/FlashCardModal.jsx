@@ -19,7 +19,6 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
     const [loading, setLoading] = useState(false);
     const [generationProgress, setGenerationProgress] = useState(0);
     const [generationComplete, setGenerationComplete] = useState(false);
-    const [generationError, setGenerationError] = useState("");
 
     const notebookNotes = notes.filter((note) => note.notebookId === selectedNotebookId);
     const selectedNotebook = notebooks.find((notebook) => notebook.id === selectedNotebookId);
@@ -63,7 +62,6 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
 
     const generate = async () => {
         if (loading || !canGenerate) return;
-        setGenerationError("");
         setGenerationProgress(1);
         setGenerationComplete(false);
         setLoading(true);
@@ -77,7 +75,7 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
             });
         } catch (error) {
             const message = error.message || "Unable to generate your flashcards. Please try again.";
-            setGenerationError(message);
+            showStudyToast(message, { kind: "error", actionLabel: "Retry", onAction: () => void generate() });
             setGenerationProgress(0);
             setLoading(false);
             return;
@@ -201,19 +199,6 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
                                 <p className={styles.secondaryText}>
                                     Long notes can take a while. This progress is an estimate and reaches 100% when generation finishes.
                                 </p>
-                            </div>
-                        )}
-                        {generationError && (
-                            <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>
-                                <span className="min-w-0 flex-1 break-words">{generationError}</span>
-                                <button
-                                    type="button"
-                                    disabled={loading}
-                                    onClick={() => void generate()}
-                                    className={`rounded-md px-2 py-1 font-medium underline disabled:cursor-not-allowed disabled:opacity-50 ${styles.studyFocusRing}`}
-                                >
-                                    Retry
-                                </button>
                             </div>
                         )}
                     </div>

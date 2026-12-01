@@ -13,7 +13,6 @@ function FlashcardDecksPage() {
     const {
         canCreate,
         deleteDialogRef,
-        deleteError,
         deleteItem,
         deleteMaterial,
         deleting,
@@ -26,7 +25,6 @@ function FlashcardDecksPage() {
         notes,
         notesError,
         notesLoading,
-        setDeleteError,
         setDeleteItem,
         setMenuItemId,
         setModalOpen,
@@ -141,7 +139,6 @@ function FlashcardDecksPage() {
                                         menuRef={itemMenuRef}
                                         onToggleMenu={() => setMenuItemId((current) => current === item.id ? null : item.id)}
                                         onDelete={() => {
-                                            setDeleteError("");
                                             setDeleteItem({ ...item, type: item.type || "flashcards" });
                                             setMenuItemId(null);
                                         }}
@@ -225,9 +222,6 @@ function FlashcardDecksPage() {
                         <p id="delete-flashcard-description" className={styles.modalContentText}>
                             "{deleteItem.title}" will be permanently deleted. This action cannot be undone.
                         </p>
-                        {deleteError && (
-                            <p role="alert" className={`mt-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>{deleteError}</p>
-                        )}
                         <div className="mt-5 flex justify-end gap-2">
                             <button
                                 type="button"

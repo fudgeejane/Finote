@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
 import useLearningActivitySummary from "../../hooks/useLearningActivitySummary";
 import { sortNotebooksNewestFirst } from "./dashboardHelpers";
@@ -50,8 +51,9 @@ export function useDashboard() {
             });
             setNotebooks((items) => [response.notebook, ...items]);
             setModal(null);
+            toast.success("Notebook created.");
         } catch (requestError) {
-            setError(requestError.message);
+            toast.error(requestError.message || "Could not create notebook.");
         } finally {
             setBusy(false);
         }
@@ -70,8 +72,9 @@ export function useDashboard() {
             );
             setModal(null);
             setOpenMenuId(null);
+            toast.success("Notebook updated.");
         } catch (requestError) {
-            setError(requestError.message);
+            toast.error(requestError.message || "Could not update notebook.");
         } finally {
             setBusy(false);
         }
@@ -85,8 +88,9 @@ export function useDashboard() {
             setNotebooks((items) => items.filter((item) => item.id !== modal.notebook.id));
             setModal(null);
             setOpenMenuId(null);
+            toast.success("Notebook deleted.");
         } catch (requestError) {
-            setError(requestError.message);
+            toast.error(requestError.message || "Could not delete notebook.");
         } finally {
             setBusy(false);
         }

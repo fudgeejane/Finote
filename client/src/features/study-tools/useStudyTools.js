@@ -25,7 +25,6 @@ export function useStudyTools(activeTab) {
     const [menuItemId, setMenuItemId] = useState(null);
     const [sortOrder, setSortOrder] = useState("newest");
     const [deleting, setDeleting] = useState(false);
-    const [deleteError, setDeleteError] = useState("");
     const deleteDialogRef = useRef(null);
     const itemMenuRef = useRef(null);
     const materials = activeTab === "flashcards" ? decks : exams;
@@ -110,7 +109,6 @@ export function useStudyTools(activeTab) {
     const deleteMaterial = async () => {
         if (!deleteItem || deleting) return;
         setDeleting(true);
-        setDeleteError("");
         try {
             await apiRequest(`/study-materials/${encodeURIComponent(deleteItem.id)}`, { method: "DELETE" });
             if (deleteItem.type === "flashcards") {
@@ -121,12 +119,12 @@ export function useStudyTools(activeTab) {
             setDeleteItem(null);
             toast.success("Study material deleted.");
         } catch (error) {
-            setDeleteError(error.message);
+            toast.error(error.message || "Could not delete study material.");
         } finally {
             setDeleting(false);
         }
     };
 
 
-    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteError, deleteItem, deleteMaterial, deleting, exams, generateMaterial, initialNoteId, itemMenuRef, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteError, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
+    return { activeTab, canCreate, darkMode, decks, deleteDialogRef, deleteItem, deleteMaterial, deleting, exams, generateMaterial, initialNoteId, itemMenuRef, materials, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials };
 }

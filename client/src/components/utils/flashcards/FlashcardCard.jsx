@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function FlashcardCard({
-    activityError,
     cardIndex,
     cardIndices,
     cardRating,
@@ -92,8 +91,6 @@ export default function FlashcardCard({
                     <ChevronRight className="ml-1 inline h-4 w-4" aria-hidden="true" />
                 </button>
             </div>
-            {activityError && <p role="alert" className={`mt-3 text-center text-sm ${styles.studyDanger}`}>{activityError}</p>}
-
             <p className={`mt-1 text-center text-xs ${styles.studyMutedText}`}>
                 Keyboard: On the card, Space or Enter flips · ← / → moves between cards
             </p>

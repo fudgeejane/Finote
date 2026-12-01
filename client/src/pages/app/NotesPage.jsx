@@ -28,7 +28,6 @@ export default function NotesPage() {
     const insightsRequestIdRef = useRef(0);
     const [importingDocument, setImportingDocument] = useState(false);
     const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
-    const [documentImportStatus, setDocumentImportStatus] = useState("");
     const [documentPreview, setDocumentPreview] = useState(null);
     const [pendingDocumentFile, setPendingDocumentFile] = useState(null);
     const documentInputRef = useRef(null);
@@ -71,7 +70,9 @@ export default function NotesPage() {
             setGlossary(generated);
         } catch (error) {
             if (requestId === insightsRequestIdRef.current) {
-                setInsightsError(error.message || "Could not generate Finnie Insights.");
+                const message = error.message || "Could not generate Finnie Insights.";
+                setInsightsError(message);
+                toast.error(message);
             }
         } finally {
             if (requestId === insightsRequestIdRef.current) setInsightsLoading(false);
@@ -85,7 +86,6 @@ export default function NotesPage() {
         setPendingDocumentFile(file);
         setDocumentPreviewLoading(true);
         setImportingDocument(true);
-        setDocumentImportStatus("");
         try {
             const body = new FormData();
             body.append("file", file);
@@ -96,7 +96,7 @@ export default function NotesPage() {
             setDocumentPreview(preview);
         } catch (error) {
             setPendingDocumentFile(null);
-            setDocumentImportStatus(error.message || "Could not import this document.");
+            toast.error(error.message || "Could not import this document.");
         } finally {
             setDocumentPreviewLoading(false);
             setImportingDocument(false);
@@ -105,7 +105,6 @@ export default function NotesPage() {
     const confirmDocumentImport = async () => {
         if (!pendingDocumentFile || !notebookId || importingDocument) return;
         setImportingDocument(true);
-        setDocumentImportStatus("");
         try {
             const body = new FormData();
             body.append("file", pendingDocumentFile);
@@ -115,11 +114,14 @@ export default function NotesPage() {
             setPendingDocumentFile(null);
             navigate(`/notes?notebookId=${encodeURIComponent(note.notebookId)}&noteId=${encodeURIComponent(note.id)}`);
         } catch (error) {
-            setDocumentImportStatus(error.message || "Could not import this document.");
+            toast.error(error.message || "Could not import this document.");
         } finally {
             setImportingDocument(false);
         }
     };
+    useEffect(() => {
+        if (navigationSaveError) toast.error(navigationSaveError);
+    }, [navigationSaveError]);
     useEffect(() => {
         if (!insightsOpen && !documentPreview) return undefined;
         const closeOnEscape = (event) => {
@@ -213,8 +215,6 @@ export default function NotesPage() {
                                 redoNote={redoNote}
                             />
 
-                            {documentImportStatus && !documentPreview && <p role="alert" className="px-4 pb-2 text-sm text-red-600">{documentImportStatus}</p>}
-
                             <NotesDocumentEditor
                                 activeNote={activeNote}
                                 styles={styles}
@@ -303,7 +303,6 @@ export default function NotesPage() {
                                 {documentPreview.warnings.map((warning) => <li key={warning.code}>{warning.message}</li>)}
                             </ul>
                         )}
-                        {documentImportStatus && <p role="alert" className={`mt-3 text-sm ${styles.studyDanger}`}>{documentImportStatus}</p>}
                         {importingDocument && !documentPreviewLoading && (
                             <p role="status" className={`mt-3 flex items-center gap-2 text-sm ${styles.secondaryText}`}>
                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
@@ -326,7 +325,6 @@ export default function NotesPage() {
                 styles={styles}
                 savingNoteCount={savingNoteCount}
                 savingBeforeNavigation={savingBeforeNavigation}
-                navigationSaveError={navigationSaveError}
                 onStay={stayOnPage}
                 onDiscard={discardAndProceed}
                 onSaveAndLeave={saveAndProceed}

@@ -4,7 +4,6 @@ export default function NotesPageDialogs({
     styles,
     savingNoteCount,
     savingBeforeNavigation,
-    navigationSaveError,
     onStay,
     onDiscard,
     onSaveAndLeave,
@@ -34,11 +33,6 @@ export default function NotesPageDialogs({
                         {savingNoteCount > 0 && (
                             <p role="status" className={`mt-3 text-sm ${styles.secondaryText}`}>
                                 A save is in progress. Please wait before discarding changes.
-                            </p>
-                        )}
-                        {navigationSaveError && (
-                            <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600">
-                                {navigationSaveError}
                             </p>
                         )}
                         <div className="mt-8 flex flex-wrap justify-end gap-1.5">
