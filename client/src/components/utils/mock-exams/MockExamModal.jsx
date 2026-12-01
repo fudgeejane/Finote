@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { LoaderCircle, Minus, Plus, X } from "lucide-react";
 import Styling from "../../theme/Styling";
-import StudyNotePicker from "./StudyNotePicker";
-import showStudyToast from "./studyToast.js";
-import useDialogFocus from "./useDialogFocus";
+import StudyNotePicker from "../shared/StudyNotePicker";
+import showStudyToast from "../shared/studyToast.js";
+import useDialogFocus from "../dialogs/useDialogFocus";
 
 const QUESTION_PRESETS = [5, 10, 20, 30];
 const QUESTION_TYPES = ["Multiple Choice", "True or False", "Identification", "Enumeration", "Problem Solving"];

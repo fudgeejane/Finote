@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
-import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
+import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
 import toast from "react-hot-toast";
 

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CircleHelp, MessageCircle, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import Styling from "../../components/theme/Styling";
-import FlashcardStudyNav from "../../components/utils/study tools/FlashcardStudyNav";
+import StudyModeNav from "../../components/utils/shared/StudyModeNav";
+import MatchingCard from "../../components/utils/matching-type/MatchingCard";
 import { useAuth } from "../../auth/AuthContext";
 import { buildMatchingPairs, createMatchingRound, getMatchingDisplayCards } from "../../features/matching-type/matchingTypeHelpers";
 
@@ -156,7 +157,7 @@ export default function MatchingTypePage() {
     };
 
     return (
-        <div className={`study-tools-motion mx-auto w-full max-w-5xl space-y-6 ${styles.primaryText}`}>
+        <div className={`study-tools-motion mx-auto w-full max-w-7xl space-y-6 ${styles.primaryText}`}>
             <header className="space-y-4">
                 <div className={`flex flex-wrap items-start justify-between gap-3 border-b pb-5 ${styles.border}`}>
                     <div>
@@ -169,7 +170,7 @@ export default function MatchingTypePage() {
                         Flashcards
                     </Link>
                 </div>
-                <FlashcardStudyNav activeMode="matching-type" materialId={material?.id || materialId} styles={styles} />
+                <StudyModeNav activeMode="matching-type" materialId={material?.id || materialId} styles={styles} />
             </header>
 
             {loading && <p role="status" className={styles.secondaryText}>Loading flashcards...</p>}
@@ -248,23 +249,15 @@ export default function MatchingTypePage() {
                                     const side = isTerm ? "term" : "definition";
                                     const selected = isTerm ? selectedTerm === card.cardIndex : selectedDefinition === card.cardIndex;
                                     return (
-                                        <button
+                                        <MatchingCard
                                             key={`${card.cardType}-${card.cardIndex}`}
-                                            type="button"
-                                            onClick={() => isTerm ? chooseTerm(card.cardIndex) : chooseDefinition(card.cardIndex)}
+                                            card={card}
+                                            selected={selected}
                                             disabled={matchedPairs.has(card.cardIndex) || Boolean(wrongPair) || roundComplete}
-                                            aria-pressed={selected}
-                                            aria-label={`${isTerm ? "Term" : "Definition"}: ${isTerm ? card.term : card.definition}`}
-                                            className={`flex aspect-square w-full min-w-0 flex-col items-center justify-between overflow-hidden rounded-xl border p-3 text-center transition-colors sm:p-4 ${cardClassName(card.cardIndex, side)} disabled:cursor-default disabled:opacity-90`}
-                                        >
-                                            <span className={`text-[10px] font-semibold uppercase tracking-wider ${styles.studyMutedText}`}>{isTerm ? "Term" : "Definition"}</span>
-                                            <span className={`flex min-h-0 w-full flex-1 items-center justify-center overflow-y-auto py-2 text-sm leading-relaxed ${isTerm ? "font-semibold" : ""}`}>
-                                                {isTerm ? card.term : card.definition}
-                                            </span>
-                                            {isTerm
-                                                ? <CircleHelp className={`h-5 w-5 shrink-0 ${styles.studyMutedText}`} aria-hidden="true" />
-                                                : <MessageCircle className={`h-5 w-5 shrink-0 ${styles.studyMutedText}`} aria-hidden="true" />}
-                                        </button>
+                                            onSelect={() => isTerm ? chooseTerm(card.cardIndex) : chooseDefinition(card.cardIndex)}
+                                            className={cardClassName(card.cardIndex, side)}
+                                            styles={styles}
+                                        />
                                     );
                                 })}
                             </div>

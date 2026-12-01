@@ -1,40 +1,14 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useMockExam } from "../../features/mock-exams/useMockExam";
+import { useMockExam } from "../../../features/mock-exams/useMockExam";
 import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
-import Styling from "../../components/theme/Styling";
-import { formatAttemptDate, isAnswerComplete, normalizeAnswer, parseMatchingAnswer } from "../../features/mock-exams/mockExamHelpers";
+import Styling from "../../theme/Styling";
+import { normalizeAnswer, parseMatchingAnswer } from "../../../features/mock-exams/mockExamHelpers";
+import MockExamHeader from "./MockExamHeader";
+import MockExamSidebar from "./MockExamSidebar";
+import MockExamDialogs from "./MockExamDialogs";
 
-export default function MockExamPage() {
+export default function MockExamDetail() {
     const styles = Styling();
     const { actionError, activeQuestion, answeredCount, answers, apiRequest, attempts, blocker, confirmDialogRef, confirmLeave, confirmSubmit, displayCorrectCount, displayScore, error, goToQuestion, gradableQuestions, isCurrentQuestionAnswered, leaveDialogRef, leaveError, loading, makeFlashcards, material, materialId, pendingSubmission, requestSubmit, retake, savingLeave, setActionError, setAnswer, setAttempts, setConfirmSubmit, setPendingSubmission, setViewedAttemptKey, submissionIdRef, submitExam, submitted, updateExamDetails, viewedAnswers, viewedAttempt, viewedAttemptKey } = useMockExam();
-    const [editingDetails, setEditingDetails] = useState(false);
-    const [savingDetails, setSavingDetails] = useState(false);
-    const [detailsError, setDetailsError] = useState("");
-    const [detailsDraft, setDetailsDraft] = useState({ title: "", description: "", instructions: "", difficulty: "Medium" });
-    const editDetails = () => {
-        setDetailsDraft({
-            title: material.title || "",
-            description: material.description || "",
-            instructions: material.instructions || "",
-            difficulty: material.difficulty || "Medium",
-        });
-        setDetailsError("");
-        setEditingDetails(true);
-    };
-    const saveDetails = async (event) => {
-        event.preventDefault();
-        setSavingDetails(true);
-        setDetailsError("");
-        try {
-            await updateExamDetails(detailsDraft);
-            setEditingDetails(false);
-        } catch (saveError) {
-            setDetailsError(saveError.message || "Could not save exam details.");
-        } finally {
-            setSavingDetails(false);
-        }
-    };
     return (
         <div
             className={`study-tools-motion mx-auto w-full max-w-7xl space-y-6 ${styles.primaryText}`}
@@ -43,228 +17,28 @@ export default function MockExamPage() {
             {error && <div role="alert" className={`rounded-lg border p-4 text-sm ${styles.studyDanger}`}>{error}</div>}
             {material && (
                 <>
-                    <header className={``}>
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">{material.title}</h1>
-                                {material.description && <p className={`mt-2 text-sm ${styles.secondaryText}`}>{material.description}</p>}
-                                <p className={`mt-2 text-xs ${styles.tertiaryText}`}>{material.difficulty || "Medium"} difficulty · {material.questions.length} questions</p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                <Link to="/mock-exams" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>Generate a new exam</Link>
-                                <button type="button" onClick={editDetails} className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>Edit exam details</button>
-                            </div>
-                        </div>
-                        {editingDetails && (
-                            <form onSubmit={saveDetails} className={`mt-4 grid gap-3 rounded-xl border p-4 sm:grid-cols-2 ${styles.border} ${styles.secondaryBg}`}>
-                                <label className={`text-sm font-medium ${styles.primaryText}`}>Title
-                                    <input required maxLength={100} value={detailsDraft.title} onChange={(event) => setDetailsDraft((current) => ({ ...current, title: event.target.value }))} className={`mt-1.5 w-full rounded-lg border px-3 py-2 ${styles.studyInput}`} />
-                                </label>
-                                <label className={`text-sm font-medium ${styles.primaryText}`}>Difficulty
-                                    <select value={detailsDraft.difficulty} onChange={(event) => setDetailsDraft((current) => ({ ...current, difficulty: event.target.value }))} className={`mt-1.5 w-full rounded-lg border px-3 py-2 ${styles.studyInput}`}>
-                                        {["Easy", "Medium", "Hard"].map((level) => <option key={level}>{level}</option>)}
-                                    </select>
-                                </label>
-                                <label className={`text-sm font-medium ${styles.primaryText} sm:col-span-2`}>Description
-                                    <textarea maxLength={1000} rows={2} value={detailsDraft.description} onChange={(event) => setDetailsDraft((current) => ({ ...current, description: event.target.value }))} className={`mt-1.5 w-full rounded-lg border px-3 py-2 ${styles.studyInput}`} />
-                                </label>
-                                <label className={`text-sm font-medium ${styles.primaryText} sm:col-span-2`}>Instructions
-                                    <textarea maxLength={1000} rows={2} value={detailsDraft.instructions} onChange={(event) => setDetailsDraft((current) => ({ ...current, instructions: event.target.value }))} className={`mt-1.5 w-full rounded-lg border px-3 py-2 ${styles.studyInput}`} />
-                                </label>
-                                {detailsError && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{detailsError}</p>}
-                                <div className="flex gap-2 sm:col-span-2">
-                                    <button type="submit" disabled={savingDetails} className={`rounded-lg px-3 py-2 text-sm ${styles.buttonPrimary}`}>{savingDetails ? "Saving…" : "Save details"}</button>
-                                    <button type="button" disabled={savingDetails} onClick={() => setEditingDetails(false)} className={`rounded-lg px-3 py-2 text-sm ${styles.buttonFrost}`}>Cancel</button>
-                                </div>
-                            </form>
-                        )}
-                        <p
-                            className={`mt-2 text-sm w-full max-w-lg ${styles.secondaryText}`}
-                        >
-                            Answer the questions to complete the mock exam. You can submit anytime and review your results afterward.
-                        </p>
-                    </header>
+                    <MockExamHeader material={material} styles={styles} updateExamDetails={updateExamDetails} />
 
                     <div className="grid items-start gap-2.5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-                        <aside
-                            className="order-2 space-y-2.5 lg:sticky lg:top-20 lg:order-1"
-                            aria-label="Exam overview"
-                        >
-                            <section
-                                className={`rounded-lg border p-4 ${styles.border} ${styles.secondaryBg}`}
-                                aria-label="Question progress"
-                            >
-                                <div className="flex items-center justify-between text-sm">
-                                    <span
-                                        className={`font-medium ${styles.blueText}`}
-                                    >
-                                        Questions
-                                    </span>
-                                    <span className={styles.studyMutedText}>
-                                        {answeredCount}/
-                                        {material.questions.length} answered
-                                    </span>
-                                </div>
-                                <div
-                                    role="progressbar"
-                                    aria-label="Exam completion"
-                                    aria-valuemin={0}
-                                    aria-valuemax={material.questions.length}
-                                    aria-valuenow={answeredCount}
-                                    className={`mt-3 h-1.5 overflow-hidden rounded-full ${styles.stepTrack}`}
-                                >
-                                    <div
-                                        className={`h-full rounded-full transition-[width] duration-150 motion-reduce:transition-none ${styles.stepProgress}`}
-                                        style={{
-                                            width: `${
-                                                material.questions.length
-                                                    ? (answeredCount /
-                                                          material.questions
-                                                              .length) *
-                                                      100
-                                                    : 0
-                                            }%`,
-                                        }}
-                                    />
-                                </div>
-                                <nav
-                                    className="mt-4 grid grid-cols-5 gap-1 sm:grid-cols-6"
-                                    aria-label="Question navigator"
-                                >
-                                    {material.questions.map(
-                                        (question, index) => {
-                                            const key =
-                                                question.id || question.prompt;
-                                            const isAnswered = isAnswerComplete(question, answers[key]);
-                                            const isCurrent =
-                                                activeQuestion === index;
-                                            const blockedAhead =
-                                                index > activeQuestion &&
-                                                !isCurrentQuestionAnswered;
-
-                                            return (
-                                                <button
-                                                    key={key}
-                                                    type="button"
-                                                    disabled={blockedAhead}
-                                                    aria-current={
-                                                        isCurrent
-                                                            ? "step"
-                                                            : undefined
-                                                    }
-                                                    aria-label={`Go to question ${index + 1}, ${isAnswered ? "answered" : "not answered"}${blockedAhead ? ", answer the current question first" : ""}`}
-                                                    onClick={() =>
-                                                        goToQuestion(index)
-                                                    }
-                                                    className={`flex h-10 items-center justify-center rounded-lg border text-sm font-semibold ${isCurrent ? styles.studySelected : isAnswered ? styles.studySuccess : `${styles.border} ${styles.secondaryText} ${styles.secondaryBgHover}`} ${styles.studyFocusRing} disabled:cursor-not-allowed disabled:opacity-40`}
-                                                >
-                                                    {index + 1}
-                                                </button>
-                                            );
-                                        }
-                                    )}
-                                </nav>
-
-                                {attempts.length > 0 && (
-                                    <details className="mt-4">
-                                        <summary className="cursor-pointer text-xs font-medium hover:text-blue-500 hover:underline">
-                                            Past attempts ({attempts.length})
-                                        </summary>
-                                        <ol className="mt-2 space-y-2 text-sm">
-                                            {[...attempts]
-                                                .reverse()
-                                                .map((attempt, index) => {
-                                                    const attemptIndex =
-                                                        attempts.length -
-                                                        index -
-                                                        1;
-                                                    const attemptKey = `${attempt.completedAt}-${attemptIndex}`;
-                                                    const isSelected =
-                                                        viewedAttemptKey ===
-                                                        attemptKey;
-                                                    return (
-                                                        <li key={attemptKey}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setViewedAttemptKey(
-                                                                        attemptKey
-                                                                    )
-                                                                }
-                                                                aria-pressed={
-                                                                    isSelected
-                                                                }
-                                                                className={`w-full rounded-lg border p-2 text-left ${styles.border} ${isSelected ? styles.studySelected : styles.secondaryBgHover} ${styles.studyFocusRing}`}
-                                                            >
-                                                                <span className="block">
-                                                                    {formatAttemptDate(
-                                                                        attempt.completedAt
-                                                                    )}
-                                                                </span>
-                                                                <span
-                                                                    className={`mt-1 block text-xs ${styles.studyMutedText}`}
-                                                                >
-                                                                    {attempt.score ===
-                                                                    null
-                                                                        ? "Self-review"
-                                                                        : `${attempt.score}%`}{" "}
-                                                                    · View
-                                                                    answers
-                                                                </span>
-                                                            </button>
-                                                        </li>
-                                                    );
-                                                })}
-                                        </ol>
-                                    </details>
-                                )}
-                            </section>
-
-                            {(submitted || viewedAttempt) && (
-                                <section
-                                    className={`rounded-lg border p-4 ${styles.border} ${styles.secondaryBg}`}
-                                    aria-labelledby="sidebar-exam-results"
-                                >
-                                    <h2
-                                        id="sidebar-exam-results"
-                                        className={`font-semibold ${styles.blueText}`}
-                                    >
-                                        Exam results
-                                    </h2>
-                                    <p className="mt-2 text-xl font-semibold">
-                                        {displayScore === null
-                                            ? "Self-review"
-                                            : `${displayScore}%`}
-                                    </p>
-                                    {displayScore !== null && (
-                                        <p
-                                            className={`mt-1 text-sm ${styles.secondaryText}`}
-                                        >
-                                            {displayCorrectCount} of{" "}
-                                            {gradableQuestions.length} graded
-                                            correct
-                                        </p>
-                                    )}
-
-                                    <button
-                                        type="button"
-                                        onClick={retake}
-                                        className={`mt-4 min-h-10 w-full rounded-lg px-3 text-sm font-medium ${styles.buttonFrost}`}
-                                    >
-                                        Retake exam
-                                    </button>
-                                    {submitted && !viewedAttempt && (
-                                        <button
-                                            type="button"
-                                            onClick={makeFlashcards}
-                                            className={`mt-2 min-h-10 w-full rounded-lg px-3 text-sm font-medium ${styles.studyGhostButton} ${styles.studyFocusRing}`}
-                                        >
-                                            Make flashcards from missed answers
-                                        </button>
-                                    )}
-                                </section>
-                            )}
-                        </aside>
+                        <MockExamSidebar
+                            material={material}
+                            styles={styles}
+                            answeredCount={answeredCount}
+                            answers={answers}
+                            activeQuestion={activeQuestion}
+                            isCurrentQuestionAnswered={isCurrentQuestionAnswered}
+                            goToQuestion={goToQuestion}
+                            attempts={attempts}
+                            viewedAttemptKey={viewedAttemptKey}
+                            setViewedAttemptKey={setViewedAttemptKey}
+                            submitted={submitted}
+                            viewedAttempt={viewedAttempt}
+                            displayScore={displayScore}
+                            displayCorrectCount={displayCorrectCount}
+                            gradableQuestions={gradableQuestions}
+                            retake={retake}
+                            makeFlashcards={makeFlashcards}
+                        />
 
                         <div className="order-1 min-w-0 space-y-4 lg:order-2">
                             {actionError && (
@@ -621,108 +395,20 @@ export default function MockExamPage() {
                 </>
             )}
 
-            {confirmSubmit && (
-                <div
-                    className="modal-overlay"
-                    style={styles.studyOverlayStyle}
-                    role="presentation"
-                    onMouseDown={(event) => {
-                        if (event.target === event.currentTarget)
-                            setConfirmSubmit(false);
-                    }}
-                >
-                    <div
-                        ref={confirmDialogRef}
-                        tabIndex={-1}
-                        role="alertdialog"
-                        aria-modal="true"
-                        aria-labelledby="confirm-submit-title"
-                        aria-describedby="confirm-submit-description"
-                        className={`w-full max-w-sm rounded-lg border p-5 ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}
-                    >
-                        <h2 id="confirm-submit-title" className="font-semibold">
-                            Submit with unanswered questions?
-                        </h2>
-                        <p
-                            id="confirm-submit-description"
-                            className={`mt-2 text-sm ${styles.secondaryText}`}
-                        >
-                            {material.questions.length - answeredCount}{" "}
-                            unanswered. Submit anyway?
-                        </p>
-                        <div className="mt-5 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setConfirmSubmit(false)}
-                                className={`min-h-10 px-4 text-sm ${styles.studyGhostButton} ${styles.studyFocusRing}`}
-                            >
-                                Keep working
-                            </button>
-                            <button
-                                type="button"
-                                onClick={submitExam}
-                                className={`min-h-10 rounded-lg px-4 text-sm font-medium ${styles.studyPrimaryButton} ${styles.studyFocusRing}`}
-                            >
-                                Submit anyway
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {blocker.state === "blocked" && (
-                <div
-                    className="modal-overlay"
-                    style={styles.studyOverlayStyle}
-                    role="presentation"
-                >
-                    <div
-                        ref={leaveDialogRef}
-                        tabIndex={-1}
-                        role="alertdialog"
-                        aria-modal="true"
-                        aria-labelledby="leave-exam-title"
-                        aria-describedby="leave-exam-description"
-                        className={`w-full max-w-sm rounded-lg border p-5 ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}
-                    >
-                        <h2 id="leave-exam-title" className="font-semibold">
-                            Leave this exam?
-                        </h2>
-                        <p
-                            id="leave-exam-description"
-                            className={`mt-2 text-sm ${styles.secondaryText}`}
-                        >
-                            Your answers will be saved, so you can resume later
-                            or retake the exam.
-                        </p>
-                        {leaveError && (
-                            <p
-                                role="alert"
-                                className={`mt-3 text-sm ${styles.studyDanger}`}
-                            >
-                                {leaveError}
-                            </p>
-                        )}
-                        <div className="mt-5 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => blocker.reset?.()}
-                                disabled={savingLeave}
-                                className={`min-h-10 px-4 text-sm ${styles.studyGhostButton} ${styles.studyFocusRing}`}
-                            >
-                                Stay in exam
-                            </button>
-                            <button
-                                type="button"
-                                onClick={confirmLeave}
-                                disabled={savingLeave}
-                                className={`min-h-10 rounded-lg px-4 text-sm font-medium ${styles.studyPrimaryButton} ${styles.studyFocusRing}`}
-                            >
-                                {savingLeave ? "Saving…" : "Leave exam"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <MockExamDialogs
+                styles={styles}
+                material={material}
+                confirmSubmit={confirmSubmit}
+                answeredCount={answeredCount}
+                confirmDialogRef={confirmDialogRef}
+                setConfirmSubmit={setConfirmSubmit}
+                submitExam={submitExam}
+                blocker={blocker}
+                leaveDialogRef={leaveDialogRef}
+                leaveError={leaveError}
+                savingLeave={savingLeave}
+                confirmLeave={confirmLeave}
+            />
         </div>
     );
 }

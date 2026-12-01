@@ -28,7 +28,7 @@ export default function StudyWorkspace({
 
     return (
         <div className={`mx-auto flex min-h-dvh w-full max-w-7xl flex-col overflow-x-hidden p-2 sm:p-4 lg:h-dvh lg:max-h-dvh lg:min-h-0 lg:overflow-hidden ${styles.primaryText}`}>
-            <section className="mx-auto grid min-h-0 w-full max-w-[1500px] gap-3 lg:h-full lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+            <section className="mx-auto grid min-h-0 w-full max-w-7xl gap-3 lg:h-full lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
                 <aside
                     className={`min-w-0 w-full rounded-2xl border p-2 ${styles.border} ${styles.secondaryBg} lg:h-full lg:min-h-0 lg:overflow-hidden`}
                     aria-label="Pomodoro timer and controls"

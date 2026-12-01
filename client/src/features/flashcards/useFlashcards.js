@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { shuffledIndices } from "./flashcardHelpers";
-import showStudyToast from "../../components/utils/study tools/studyToast.js";
+import showStudyToast from "../../components/utils/shared/studyToast.js";
 
 const MIN_STUDY_LOADING_MS = 2000;
 

@@ -52,7 +52,7 @@ export default function FocusSetup({
     const showSkeleton = loading || !minimumLoadingElapsed;
 
     return (
-        <div className="focus-session-scroll mx-auto max-h-[calc(100dvh-2rem)] w-full max-w-5xl overflow-x-hidden overflow-y-auto space-y-6 px-1">
+        <div className="focus-session-scroll mx-auto max-h-[calc(100dvh-2rem)] w-full max-w-7xl overflow-x-hidden overflow-y-auto space-y-6 px-1">
             <header className={`flex flex-col gap-4 mb-6 sm:flex-row sm:items-end sm:justify-between `}>
                 <div>
                     <h1 className={`${styles.pageHeaderText}`}>

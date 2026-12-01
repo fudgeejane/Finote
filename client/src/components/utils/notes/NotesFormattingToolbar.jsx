@@ -26,7 +26,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import katex from "katex";
 import { validateEquation } from "./noteEquationUtils";
-import useDialogFocus from "../study tools/useDialogFocus";
+import useDialogFocus from "../dialogs/useDialogFocus";
 
 const BLOCK_STYLES = [
     { value: "p", symbol: "P", label: "Paragraph" },

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useParams } from "react-router-dom";
-import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
+import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
 import { isAnswerComplete, isAutomaticallyGradable, normalizeAnswer } from "./mockExamHelpers";
 
 export function useMockExam() {
     const { materialId } = useParams();
+    const navigate = useNavigate();
     const { apiRequest } = useAuth();
     const [loadState, setLoadState] = useState(null);
     const [progress, setProgress] = useState({
@@ -244,7 +245,7 @@ export function useMockExam() {
                 `/study-materials/${encodeURIComponent(materialId)}/missed-flashcards`,
                 { method: "POST", body: JSON.stringify({ answers }) }
             );
-            window.location.assign(`/flashcards/${cards.id}`);
+            navigate(`/flashcards/${encodeURIComponent(cards.id)}`);
         } catch (requestError) {
             setActionError(requestError.message);
         }

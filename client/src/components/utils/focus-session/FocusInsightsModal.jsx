@@ -1,7 +1,7 @@
 import { Brain, ChevronDown, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Styling from "../../theme/Styling";
-import showStudyToast from "../study tools/studyToast.js";
+import showStudyToast from "../shared/studyToast.js";
 
 function NoteInsights({
     apiRequest,

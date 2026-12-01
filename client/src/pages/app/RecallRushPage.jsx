@@ -2,84 +2,13 @@ import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Play, RotateCcw, Timer } from "lucide-react";
 import Styling from "../../components/theme/Styling";
-import FlashcardStudyNav from "../../components/utils/study tools/FlashcardStudyNav";
-import useDialogFocus from "../../components/utils/study tools/useDialogFocus";
+import StudyModeNav from "../../components/utils/shared/StudyModeNav";
+import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { formatRecallTime, getRecallChallenge } from "../../features/recall-rush/recallRushHelpers";
 import { useRecallRush } from "../../features/recall-rush/useRecallRush";
-
-function PixelHeart({ active }) {
-    return (
-        <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className={`h-6 w-6 transition-opacity ${active ? "opacity-100" : "opacity-20"}`}
-            shapeRendering="crispEdges"
-        >
-            <path
-                fill={active ? "#ef4444" : "#7f1d1d"}
-                d="M2 5h3V2h6v3h2V2h6v3h3v7h-3v3h-3v3h-3v3h-2v-3H9v-3H6v-3H2z"
-            />
-        </svg>
-    );
-}
-
-function statusLabel(status) {
-    return ({
-        completed: "Completed",
-        "out-of-lives": "Out of lives",
-        "time-up": "Time expired",
-        abandoned: "Left early",
-    })[status] || status;
-}
-
-function AttemptHistory({ attempts, styles, onRetry }) {
-    if (!attempts.length) {
-        return <p className={`mt-3 text-sm ${styles.secondaryText}`}>Your completed attempts will appear here.</p>;
-    }
-    return (
-        <ol className="mt-3 space-y-3">
-            {attempts.map((attempt) => (
-                <li key={attempt.sessionId} className={`rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
-                    <details>
-                        <summary className="cursor-pointer list-inside text-sm font-medium">
-                            <span>{new Date(attempt.completedAt).toLocaleString()}</span>
-                            <span className={`ml-2 font-normal ${styles.secondaryText}`}>
-                                {attempt.score}/{attempt.totalQuestions} · {attempt.accuracy}% · {formatRecallTime(attempt.timeUsedSeconds)} · {attempt.remainingLives}/10 lives · {statusLabel(attempt.status)}
-                            </span>
-                        </summary>
-                        <dl className="mt-3 space-y-2">
-                            {attempt.answers.map((answer) => (
-                                <div
-                                    key={`${attempt.sessionId}-${answer.cardIndex}`}
-                                    className={`rounded-lg border p-3 text-sm ${answer.isCorrect ? styles.greenBorder : styles.redBorder}`}
-                                >
-                                    <dt className="font-medium">{answer.question}</dt>
-                                    <dd className={`mt-1 ${styles.secondaryText}`}>
-                                        Your answer: {answer.submittedAnswer || "No answer"}
-                                    </dd>
-                                    <dd className={`mt-1 ${styles.secondaryText}`}>
-                                        Correct answer: {answer.correctAnswer}
-                                    </dd>
-                                    {answer.explanation && <dd className={`mt-1 ${styles.secondaryText}`}>Explanation: {answer.explanation}</dd>}
-                                </div>
-                            ))}
-                        </dl>
-                        {attempt.answers.some((answer) => !answer.isCorrect) && onRetry && (
-                            <button
-                                type="button"
-                                onClick={() => onRetry(attempt)}
-                                className={`mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm ${styles.buttonPrimary}`}
-                            >
-                                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                                Retry missed questions
-                            </button>
-                        )}
-                    </details>
-                </li>
-            ))}
-        </ol>
-    );
-}
+import RecallRushHistory, { RecallRushAttemptHistory } from "../../components/utils/recall-rush/RecallRushHistory";
+import { statusLabel } from "../../components/utils/recall-rush/recallRushStatus";
+import RecallRushLives from "../../components/utils/recall-rush/RecallRushLives";
 
 export default function RecallRushPage() {
     const styles = Styling();
@@ -129,7 +58,7 @@ export default function RecallRushPage() {
     useDialogFocus(leaveDialogRef, cancelLeave, saveState === "saving" || gradingAnswer, blocker.state === "blocked");
 
     return (
-        <div className={`study-tools-motion mx-auto w-full max-w-5xl space-y-6 ${styles.primaryText}`}>
+        <div className={`study-tools-motion mx-auto w-full max-w-7xl space-y-6 ${styles.primaryText}`}>
             <header className={`flex flex-wrap items-start justify-between gap-3 border-b pb-5 ${styles.border}`}>
                 <div>
                     <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">Recall Rush</h1>
@@ -141,7 +70,7 @@ export default function RecallRushPage() {
                     Flashcards
                 </Link>
             </header>
-            <FlashcardStudyNav activeMode="recall-rush" materialId={material?.id} styles={styles} />
+            <StudyModeNav activeMode="recall-rush" materialId={material?.id} styles={styles} />
 
             {loading && <p role="status" className={styles.secondaryText}>Loading Recall Rush...</p>}
             {loadError && <p role="alert" className={`rounded-lg border p-4 text-sm ${styles.studyDanger}`}>{loadError}</p>}
@@ -177,47 +106,7 @@ export default function RecallRushPage() {
                         )}
                     </section>
 
-                    <section className={`rounded-xl border p-4 sm:p-5 ${styles.border} ${styles.secondaryBg}`} aria-labelledby="recall-history-heading">
-                        <h2 id="recall-history-heading" className="text-lg font-semibold">History</h2>
-                        <p className={`mt-1 text-sm ${styles.secondaryText}`}>Your previous Recall Rush attempts, saved across visits.</p>
-                        {history.length ? (
-                            <ol className="mt-3 space-y-3">
-                                {history.map((attempt) => (
-                                    <li key={`${attempt.materialId}-${attempt.sessionId}`} className={`rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
-                                        <details>
-                                            <summary className="cursor-pointer list-inside text-sm font-medium">
-                                                {attempt.materialTitle} · {new Date(attempt.completedAt).toLocaleString()}
-                                                <span className={`ml-2 font-normal ${styles.secondaryText}`}>
-                                                    {attempt.score}/{attempt.totalQuestions} · {attempt.accuracy}% · {formatRecallTime(attempt.timeUsedSeconds)} · {attempt.remainingLives}/10 lives · {statusLabel(attempt.status)}
-                                                </span>
-                                            </summary>
-                                            <dl className="mt-3 space-y-2">
-                                                {attempt.answers.map((answer) => (
-                                                    <div key={`${attempt.sessionId}-${answer.cardIndex}`} className={`rounded-lg border p-3 text-sm ${answer.isCorrect ? styles.greenBorder : styles.redBorder}`}>
-                                                        <dt className="font-medium">{answer.question}</dt>
-                                                        <dd className={`mt-1 ${styles.secondaryText}`}>Your answer: {answer.submittedAnswer || "No answer"}</dd>
-                                                        <dd className={`mt-1 ${styles.secondaryText}`}>Correct answer: {answer.correctAnswer}</dd>
-                                                        {answer.explanation && <dd className={`mt-1 ${styles.secondaryText}`}>Explanation: {answer.explanation}</dd>}
-                                                    </div>
-                                                ))}
-                                            </dl>
-                                            {attempt.answers.some((answer) => !answer.isCorrect) && (
-                                                <Link
-                                                    to={`/recall-rush/${encodeURIComponent(attempt.materialId)}`}
-                                                    state={{ retryAttempt: attempt }}
-                                                    className={`mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm ${styles.buttonPrimary}`}
-                                                >
-                                                    <RotateCcw className="h-4 w-4" aria-hidden="true" /> Retry missed questions
-                                                </Link>
-                                            )}
-                                        </details>
-                                    </li>
-                                ))}
-                            </ol>
-                        ) : (
-                            <p className={`mt-3 text-sm ${styles.secondaryText}`}>No Recall Rush attempts yet.</p>
-                        )}
-                    </section>
+                    <RecallRushHistory attempts={history} styles={styles} />
                 </>
             )}
 
@@ -245,8 +134,7 @@ export default function RecallRushPage() {
                         <section aria-label="Active Recall Rush session" className={`rounded-2xl border p-4 shadow-sm sm:p-6 ${styles.border} ${styles.secondaryBg}`}>
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="flex flex-wrap gap-1" role="img" aria-label={`${session.lives} of 10 lives remaining`}>
-                                    {Array.from({ length: 10 }, (_, index) => <PixelHeart key={index} active={index < session.lives} />)}
-                                    <span className={`ml-2 self-center text-sm font-semibold ${styles.secondaryText}`}>{session.lives}/10</span>
+                                    <RecallRushLives lives={session.lives} styles={styles} />
                                 </div>
                                 <div className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold tabular-nums ${styles.border} ${remainingSeconds <= 60 ? styles.studyDanger : styles.secondaryText}`}>
                                     <Timer className="h-4 w-4" aria-hidden="true" />
@@ -353,7 +241,7 @@ export default function RecallRushPage() {
 
                     <section className={`rounded-xl border p-4 sm:p-5 ${styles.border} ${styles.secondaryBg}`} aria-labelledby="deck-history-heading">
                         <h2 id="deck-history-heading" className="text-lg font-semibold">History</h2>
-                        <AttemptHistory attempts={history} styles={styles} onRetry={startRetry} />
+                        <RecallRushAttemptHistory attempts={history} styles={styles} onRetry={startRetry} />
                     </section>
                 </>
             )}

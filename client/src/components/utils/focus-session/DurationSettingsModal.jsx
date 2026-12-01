@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import Styling from "../../theme/Styling";
 import DurationSettings from "./DurationSettings";
-import useDialogFocus from "../study tools/useDialogFocus";
+import useDialogFocus from "../dialogs/useDialogFocus";
 import { validateDurationParts } from "../../../features/focus-session/utils/focusSessionUtils";
 
 export default function DurationSettingsModal({

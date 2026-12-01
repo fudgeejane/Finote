@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-export default function FlashcardStudyNav({ activeMode, materialId, styles }) {
+export default function StudyModeNav({ activeMode, materialId, styles }) {
     const deckPath = materialId ? `/${encodeURIComponent(materialId)}` : "";
     const items = [
         {

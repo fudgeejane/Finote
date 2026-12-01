@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import Styling from "../../theme/Styling";
-import StudyNotePicker from "../study tools/StudyNotePicker";
-import showStudyToast from "../study tools/studyToast.js";
-import useDialogFocus from "../study tools/useDialogFocus";
+import StudyNotePicker from "../shared/StudyNotePicker";
+import showStudyToast from "../shared/studyToast.js";
+import useDialogFocus from "../dialogs/useDialogFocus";
 
 const MAX_ESTIMATED_PROGRESS = 95;
 

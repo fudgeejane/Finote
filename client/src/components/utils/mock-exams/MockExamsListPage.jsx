@@ -1,15 +1,15 @@
-import { useStudyTools } from "../../features/study-tools/useStudyTools";
+import { useStudyTools } from "../../../features/study-tools/useStudyTools";
 import { MoreHorizontal, BadgePlus } from "lucide-react";
 import { Link } from "react-router-dom";
-import Styling from "../../components/theme/Styling";
-import MockExamModal from "../../components/utils/study tools/MockExamModal";
+import Styling from "../../theme/Styling";
+import MockExamModal from "./MockExamModal";
 
-export default function StudyMaterialsPage({ className = "" }) {
+export default function MockExamsListPage({ className = "" }) {
     const styles = Styling();
     const { canCreate, deleteDialogRef, deleteItem, deleteMaterial, deleting, generateMaterial, initialNoteId, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools("mock-exams");
     const materialsGridClass = "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3";
     return (
-        <div className={`mx-auto w-full space-y-4 ${className} ${styles.primaryText}`}>
+        <div className={`mx-auto w-full max-w-7xl space-y-4 ${className} ${styles.primaryText}`}>
             <header className={`border-b pb-4 sm:pb-6 ${styles.border}`}>
                 <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">
                     Mock Exams
