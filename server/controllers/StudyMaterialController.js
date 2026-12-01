@@ -357,7 +357,13 @@ async function generateStudyGuide(req, res) {
       .lean();
     if (!note) return res.status(404).json({ error: "Note not found." });
     const studyGuide = await AIStudyTools.generateStudyGuide(note);
-    return res.status(200).json({ studyGuide });
+    return res.status(200).json({
+      studyGuide: {
+        noteId: String(note._id),
+        noteTitle: note.title || "Untitled note",
+        ...studyGuide,
+      },
+    });
   } catch (error) {
     return handleError(res, error, "generate note study guide");
   }
@@ -383,6 +389,46 @@ async function generateNoteGlossary(req, res) {
     });
   } catch (error) {
     return handleError(res, error, "generate note glossary");
+  }
+}
+
+function readableFocusText(value) {
+  return String(value || "")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\s*br\s*\/?>|<\/(p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function getFocusConcepts(req, res) {
+  if (!mongoose.isValidObjectId(req.query.notebookId)) return res.status(400).json({ error: "Notebook ID is invalid." });
+  try {
+    const notebook = await Notebook.findOne({ _id: req.query.notebookId, user: req.user._id }).select("_id").lean();
+    if (!notebook) return res.status(404).json({ error: "Notebook not found." });
+    const notes = await Note.find({ user: req.user._id, notebook: notebook._id }).sort({ createdAt: 1 }).select("_id title content").lean();
+    const concepts = notes.flatMap((note) => {
+      const text = readableFocusText(note.content);
+      if (!text) return [];
+      const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+      const detail = (sentences.slice(0, 2).join(" ") || text).slice(0, 500);
+      return [{
+        id: `${note._id}:overview`,
+        title: note.title || "Untitled note",
+        detail,
+        noteId: String(note._id),
+        noteTitle: note.title || "Untitled note",
+      }];
+    });
+    return res.json({ concepts: concepts.slice(0, 40) });
+  } catch (error) {
+    return handleError(res, error, "load focus concepts");
   }
 }
 
@@ -892,4 +938,4 @@ async function createMissedFlashcards(req, res) {
   return res.status(201).json({ material: serializeMaterial(material) });
 }
 
-module.exports = { generate, formatNote, generateStudyGuide, generateNoteGlossary, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards };
+module.exports = { generate, formatNote, generateStudyGuide, generateNoteGlossary, getFocusConcepts, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards };

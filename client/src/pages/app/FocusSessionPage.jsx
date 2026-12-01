@@ -1,170 +1,346 @@
-import { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
+import { useBlocker } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
+import FocusSetup from "../../components/utils/focus-session/FocusSetup";
+import SessionConfirmationModal from "../../components/utils/focus-session/SessionConfirmationModal";
+import DurationSettingsModal from "../../components/utils/focus-session/DurationSettingsModal";
+import StudyWorkspace from "../../components/utils/focus-session/StudyWorkspace";
+import BreakScreen from "../../components/utils/focus-session/BreakScreen";
+import SessionExitModal from "../../components/utils/focus-session/SessionExitModal";
+import useFocusSession, { useFocusSessionMode } from "../../features/focus-session/hooks/useFocusSession";
+import useFocusTimer from "../../features/focus-session/hooks/useFocusTimer";
+import { normalizeDurationParts, validateDurationParts } from "../../features/focus-session/utils/focusSessionUtils";
 
-function plainText(html) {
-    return String(html || "")
-        .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<\s*br\s*\/?>|<\/(p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
-        .replace(/<[^>]*>/g, " ")
-        .replace(/&nbsp;|&#160;/gi, " ")
-        .replace(/&amp;/gi, "&")
-        .replace(/&lt;/gi, "<")
-        .replace(/&gt;/gi, ">")
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;|&apos;/gi, "'")
-        .replace(/[ \t]+\n/g, "\n")
-        .trim();
+function makeSessionId() {
+    if (typeof globalThis.crypto?.randomUUID === "function") {
+        return globalThis.crypto.randomUUID();
+    }
+
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+const STUDY_PHASE = "study";
+const BREAK_PHASE = "break";
+const DEFAULT_STUDY = { hours: 0, minutes: 25 };
+const DEFAULT_BREAK = { hours: 0, minutes: 5 };
+
+function durationPartsFromMinutes(minutes, fallback) {
+    const safeMinutes = Number.isInteger(minutes) && minutes > 0
+        ? minutes
+        : fallback.hours * 60 + fallback.minutes;
+    return {
+        hours: Math.floor(safeMinutes / 60),
+        minutes: safeMinutes % 60,
+    };
+}
+
+function hasValidFocusSettings(settings) {
+    if (
+        !Number.isInteger(settings?.studyMinutes) ||
+        !Number.isInteger(settings?.breakMinutes)
+    ) {
+        return false;
+    }
+
+    return validateDurationParts(
+        durationPartsFromMinutes(settings.studyMinutes, DEFAULT_STUDY),
+        durationPartsFromMinutes(settings.breakMinutes, DEFAULT_BREAK),
+    ).valid;
+}
+
+function getFocusSettings(settings) {
+    if (!hasValidFocusSettings(settings)) {
+        return { study: DEFAULT_STUDY, breakTime: DEFAULT_BREAK };
+    }
+
+    const study = durationPartsFromMinutes(settings?.studyMinutes, DEFAULT_STUDY);
+    const breakTime = durationPartsFromMinutes(settings?.breakMinutes, DEFAULT_BREAK);
+    return { study, breakTime };
 }
 
 export default function FocusSessionPage() {
     const styles = Styling();
-    const { apiRequest } = useAuth();
-    const [notes, setNotes] = useState([]);
-    const [selectedNoteId, setSelectedNoteId] = useState("");
-    const [sourceType, setSourceType] = useState("full");
-    const [guide, setGuide] = useState(null);
-    const [guideLoading, setGuideLoading] = useState(false);
-    const [guideError, setGuideError] = useState("");
-    const [duration, setDuration] = useState(25);
-    const [remaining, setRemaining] = useState(25 * 60);
-    const [running, setRunning] = useState(false);
-    const [completed, setCompleted] = useState(false);
-    const [saveMessage, setSaveMessage] = useState("");
-    const [saveError, setSaveError] = useState("");
-    const sessionId = useRef("");
-    const completionSaved = useRef(false);
-    const selectedNote = notes.find((note) => note.id === selectedNoteId);
+    const { apiRequest, user, setUser } = useAuth();
+    const sessionData = useFocusSession(apiRequest);
+    const { setActive } = useFocusSessionMode();
+
+    const { study, breakTime } = getFocusSettings(user?.focusSessionSettings);
+    const [timeConfigOpen, setTimeConfigOpen] = useState(false);
+    const [settingsSaving, setSettingsSaving] = useState(false);
+    const [settingsError, setSettingsError] = useState("");
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [exitOpen, setExitOpen] = useState(false);
+    const [activeSession, setActiveSession] = useState(null);
+    const [phase, setPhase] = useState(STUDY_PHASE);
+    const [cycle, setCycle] = useState(0);
+
+    const finishRequestStartedRef = useRef(false);
+    const navigationConfirmedRef = useRef(false);
+    const validation = validateDurationParts(study, breakTime);
+    const notebook = sessionData.selectedNotebook;
+    const navigationBlocker = useBlocker(({ currentLocation, nextLocation }) =>
+        Boolean(activeSession) &&
+        !navigationConfirmedRef.current &&
+        (
+            currentLocation.pathname !== nextLocation.pathname ||
+            currentLocation.search !== nextLocation.search ||
+            currentLocation.hash !== nextLocation.hash
+        )
+    );
 
     useEffect(() => {
-        let active = true;
-        apiRequest("/notes").then(({ notes: savedNotes }) => {
-            if (active) {
-                setNotes(savedNotes || []);
-                setSelectedNoteId(savedNotes?.[0]?.id || "");
-            }
-        }).catch((error) => active && setGuideError(error.message));
-        return () => { active = false; };
-    }, [apiRequest]);
+        setActive(Boolean(activeSession));
+        return () => setActive(false);
+    }, [activeSession, setActive]);
 
-    useEffect(() => {
-        if (sourceType === "full" || !selectedNote) {
-            setGuide(null);
-            return undefined;
-        }
-        let active = true;
-        setGuideLoading(true);
-        setGuideError("");
-        apiRequest(`/study-materials/study-guide/${encodeURIComponent(selectedNote.id)}`)
-            .then(({ studyGuide }) => { if (active) setGuide(studyGuide); })
-            .catch((error) => { if (active) setGuideError(error.message); })
-            .finally(() => { if (active) setGuideLoading(false); });
-        return () => { active = false; };
-    }, [apiRequest, selectedNote?.id, sourceType]);
+    const handleStudyComplete = useCallback(() => {
+        setPhase(BREAK_PHASE);
+    }, [setPhase]);
 
-    useEffect(() => {
-        if (!running) return undefined;
-        const timer = window.setInterval(() => {
-            setRemaining((current) => {
-                if (current <= 1) {
-                    setRunning(false);
-                    setCompleted(true);
-                    return 0;
-                }
-                return current - 1;
+    const handleBreakComplete = useCallback(() => {
+        setCycle((currentCycle) => currentCycle + 1);
+        setPhase(STUDY_PHASE);
+    }, [setCycle, setPhase]);
+
+    const timer = useFocusTimer({
+        durationSeconds: activeSession
+            ? (phase === STUDY_PHASE
+                ? activeSession.studyMinutes
+                : activeSession.breakMinutes) * 60
+            : 1,
+        phaseKey: activeSession
+            ? `${activeSession.id}-${phase}-${cycle}`
+            : "inactive",
+        autoStart: Boolean(activeSession),
+        onComplete: phase === STUDY_PHASE
+            ? handleStudyComplete
+            : handleBreakComplete,
+    });
+
+    const configureNotebook = useCallback((notebookId) => {
+        sessionData.setSelectedNotebookId(notebookId);
+        setConfirmOpen(true);
+    }, [sessionData, setConfirmOpen]);
+
+    const saveTimeSettings = useCallback(async (nextStudy, nextBreakTime) => {
+        const normalizedStudy = normalizeDurationParts(nextStudy);
+        const normalizedBreak = normalizeDurationParts(nextBreakTime);
+        const settings = {
+            studyMinutes: normalizedStudy.hours * 60 + normalizedStudy.minutes,
+            breakMinutes: normalizedBreak.hours * 60 + normalizedBreak.minutes,
+        };
+
+        setSettingsSaving(true);
+        setSettingsError("");
+
+        try {
+            const response = await apiRequest("/users/focus-session-settings", {
+                method: "PUT",
+                body: JSON.stringify(settings),
             });
-        }, 1000);
-        return () => window.clearInterval(timer);
-    }, [running]);
+            if (!hasValidFocusSettings(response.settings)) {
+                throw new Error("The server did not return the saved focus settings.");
+            }
+
+            setUser((currentUser) => currentUser
+                ? { ...currentUser, focusSessionSettings: response.settings }
+                : currentUser);
+            setTimeConfigOpen(false);
+        } catch (error) {
+            setSettingsError(error.message || "Could not save focus session settings.");
+        } finally {
+            setSettingsSaving(false);
+        }
+    }, [
+        apiRequest,
+        setSettingsError,
+        setSettingsSaving,
+        setTimeConfigOpen,
+        setUser,
+    ]);
+
+    const startSession = useCallback(() => {
+        navigationConfirmedRef.current = false;
+        setConfirmOpen(false);
+        finishRequestStartedRef.current = false;
+        setPhase(STUDY_PHASE);
+        setCycle(0);
+        setActiveSession({
+            id: makeSessionId(),
+            notebook,
+            notes: sessionData.notes,
+            studyMinutes: validation.studyMinutes,
+            breakMinutes: validation.breakMinutes,
+        });
+    }, [
+        notebook,
+        sessionData.notes,
+        setActiveSession,
+        setConfirmOpen,
+        setCycle,
+        setPhase,
+        validation.breakMinutes,
+        validation.studyMinutes,
+    ]);
+
+    const finishSession = useCallback(async () => {
+        if (!activeSession || finishRequestStartedRef.current) return;
+
+        finishRequestStartedRef.current = true;
+        const completedSession = activeSession;
+        setExitOpen(false);
+        setActiveSession(null);
+        setPhase(STUDY_PHASE);
+        setCycle(0);
+
+        try {
+            await apiRequest("/learning-activity/focus-session-completed", {
+                method: "POST",
+                body: JSON.stringify({
+                    notebookId: completedSession.notebook.id || completedSession.notebook._id,
+                    sessionId: completedSession.id,
+                    durationMinutes: completedSession.studyMinutes,
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                }),
+            });
+        } catch {
+            // Finishing should return to setup even if activity saving fails.
+        }
+    }, [
+        activeSession,
+        apiRequest,
+        setActiveSession,
+        setCycle,
+        setExitOpen,
+        setPhase,
+    ]);
+
+    const openExitConfirmation = useCallback(() => {
+        setExitOpen(true);
+    }, [setExitOpen]);
+
+    const closeExitConfirmation = useCallback(() => {
+        setExitOpen(false);
+    }, [setExitOpen]);
+
+    const leaveSession = useCallback(() => {
+        navigationBlocker.reset?.();
+        finishRequestStartedRef.current = false;
+        navigationConfirmedRef.current = false;
+        setExitOpen(false);
+        setActiveSession(null);
+        setPhase(STUDY_PHASE);
+        setCycle(0);
+    }, [
+        navigationBlocker,
+        setActiveSession,
+        setCycle,
+        setExitOpen,
+        setPhase,
+    ]);
 
     useEffect(() => {
-        if (!completed || completionSaved.current || !selectedNoteId) return;
-        completionSaved.current = true;
-        apiRequest("/learning-activity/focus-session-completed", {
-            method: "POST",
-            body: JSON.stringify({
-                noteId: selectedNoteId,
-                sessionId: sessionId.current,
-                durationMinutes: duration,
-                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-            }),
-        }).then(() => setSaveMessage("Session saved to your learning activity."))
-            .catch((error) => setSaveError(error.message || "Could not save this session."));
-    }, [apiRequest, completed, duration, selectedNoteId]);
+        const warnBeforeUnload = (event) => {
+            if (!activeSession || navigationConfirmedRef.current) return;
+            event.preventDefault();
+            event.returnValue = "";
+        };
 
-    const reset = () => {
-        setRunning(false);
-        setCompleted(false);
-        completionSaved.current = false;
-        sessionId.current = "";
-        setRemaining(duration * 60);
-        setSaveMessage("");
-        setSaveError("");
-    };
+        window.addEventListener("beforeunload", warnBeforeUnload);
+        return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+    }, [activeSession]);
 
-    const start = () => {
-        if (!selectedNoteId || completed) return;
-        if (!sessionId.current) sessionId.current = crypto.randomUUID();
-        setRunning(true);
-        setSaveError("");
-    };
+    const workspace = useMemo(() => {
+        if (!activeSession) return null;
 
-    const setSessionDuration = (value) => {
-        const next = Math.min(120, Math.max(1, Number(value) || 1));
-        setDuration(next);
-        setRemaining(next * 60);
-    };
+        if (phase === BREAK_PHASE) {
+            return (
+                <BreakScreen
+                    timer={timer}
+                />
+            );
+        }
 
-    const content = sourceType === "full"
-        ? selectedNote?.content
-        : sourceType === "glossary" ? guide?.glossary : guide?.keyConcepts;
+        return (
+            <StudyWorkspace
+                apiRequest={apiRequest}
+                notebook={activeSession.notebook}
+                notes={activeSession.notes}
+                timer={timer}
+                phase={phase}
+                studyMinutes={activeSession.studyMinutes}
+                breakMinutes={activeSession.breakMinutes}
+                onFinish={openExitConfirmation}
+                sessionId={activeSession.id}
+            />
+        );
+    }, [
+        activeSession,
+        apiRequest,
+        openExitConfirmation,
+        phase,
+        timer,
+    ]);
+
+    if (activeSession) {
+        return (
+            <>
+                {workspace}
+                {(exitOpen || navigationBlocker.state === "blocked") && (
+                    <SessionExitModal
+                        onCancel={navigationBlocker.state === "blocked" ? navigationBlocker.reset : closeExitConfirmation}
+                        onConfirm={navigationBlocker.state === "blocked" ? leaveSession : finishSession}
+                        title={navigationBlocker.state === "blocked" ? "Leave this focus session?" : undefined}
+                        description={navigationBlocker.state === "blocked" ? "Are you sure you want to go to another page? Your current focus session and temporary chat will end." : undefined}
+                        confirmLabel={navigationBlocker.state === "blocked" ? "Leave session" : undefined}
+                    />
+                )}
+            </>
+        );
+    }
 
     return (
-        <div className={`mx-auto w-full max-w-5xl space-y-6 ${styles.primaryText}`}>
-            <header>
-                <h1 className="font-serif text-3xl font-semibold sm:text-4xl">Focus session</h1>
-                <p className={`mt-2 max-w-2xl text-sm ${styles.secondaryText}`}>Choose a note or generated study guide, set a focus duration, and keep your study session on track.</p>
-            </header>
-
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-                <section className={`space-y-4 rounded-2xl border p-5 ${styles.border} ${styles.secondaryBg}`}>
-                    <label className={`block text-sm font-medium ${styles.primaryText}`}>Study note
-                        <select value={selectedNoteId} onChange={(event) => setSelectedNoteId(event.target.value)} className={`mt-1.5 w-full rounded-lg border px-3 py-2.5 ${styles.studyInput}`}>
-                            {notes.length ? notes.map((note) => <option key={note.id} value={note.id}>{note.title}</option>) : <option value="">Create a note first</option>}
-                        </select>
-                    </label>
-                    <label className={`block text-sm font-medium ${styles.primaryText}`}>Study material
-                        <select value={sourceType} onChange={(event) => setSourceType(event.target.value)} className={`mt-1.5 w-full rounded-lg border px-3 py-2.5 ${styles.studyInput}`}>
-                            <option value="full">Full note</option>
-                            <option value="glossary">Glossary</option>
-                            <option value="concepts">Key concepts</option>
-                        </select>
-                    </label>
-                    {guideLoading ? <p role="status" className={`text-sm ${styles.secondaryText}`}>Preparing source-grounded study guide…</p>
-                        : guideError ? <p role="alert" className={`rounded-lg border p-3 text-sm ${styles.studyDanger}`}>{guideError}</p>
-                            : content && <article className={`max-h-[28rem] overflow-y-auto rounded-xl border p-4 text-sm leading-6 ${styles.border}`}>
-                                {sourceType === "full" ? <div className="whitespace-pre-wrap">{plainText(content)}</div>
-                                    : sourceType === "glossary" ? <dl className="space-y-3">{content.map((entry) => <div key={entry.term}><dt className="font-semibold">{entry.term}</dt><dd className={styles.secondaryText}>{entry.definition}</dd></div>)}</dl>
-                                        : <ul className="space-y-3">{content.map((entry) => <li key={entry.title}><h2 className="font-semibold">{entry.title}</h2><p className={styles.secondaryText}>{entry.detail}</p></li>)}</ul>}
-                            </article>}
-                </section>
-
-                <section className={`flex flex-col items-center justify-center rounded-2xl border p-6 text-center ${styles.border} ${styles.secondaryBg}`} aria-label="Focus session timer">
-                    <label className={`text-sm font-medium ${styles.secondaryText}`}>Focus duration in minutes
-                        <input type="number" min="1" max="120" value={duration} disabled={running || completed} onChange={(event) => setSessionDuration(event.target.value)} className={`mt-2 block w-24 rounded-lg border px-3 py-2 text-center ${styles.studyInput}`} />
-                    </label>
-                    <p className="mt-6 font-mono text-6xl font-semibold tabular-nums" aria-live="polite">{String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</p>
-                    <p className={`mt-2 text-sm ${styles.secondaryText}`}>{completed ? "Focus session complete" : running ? "Focus time" : "Ready when you are"}</p>
-                    <div className="mt-6 flex gap-2">
-                        {running ? <button type="button" onClick={() => setRunning(false)} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 ${styles.buttonFrost}`}><Pause className="h-4 w-4" />Pause</button>
-                            : <button type="button" disabled={!selectedNoteId || completed} onClick={start} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 ${styles.buttonPrimary}`}><Play className="h-4 w-4" />Start</button>}
-                        <button type="button" onClick={reset} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 ${styles.buttonFrost}`}><RotateCcw className="h-4 w-4" />Reset</button>
-                    </div>
-                    {saveMessage && <p role="status" className="mt-4 text-sm text-green-600">{saveMessage}</p>}
-                    {saveError && <p role="alert" className="mt-4 text-sm text-red-600">{saveError}</p>}
-                </section>
+        <>
+            <div className={`mx-auto w-full ${styles.primaryText}`}>
+                <FocusSetup
+                    notebooks={sessionData.notebooks}
+                    selectedNotebookId={sessionData.selectedNotebookId}
+                    onSelectNotebook={configureNotebook}
+                    onConfigureTime={() => {
+                        setSettingsError("");
+                        setTimeConfigOpen(true);
+                    }}
+                    loading={sessionData.loading}
+                    error={sessionData.error}
+                />
             </div>
-        </div>
+
+            {timeConfigOpen && (
+                <DurationSettingsModal
+                    study={study}
+                    breakTime={breakTime}
+                    saving={settingsSaving}
+                    error={settingsError}
+                    onCancel={() => setTimeConfigOpen(false)}
+                    onSave={saveTimeSettings}
+                />
+            )}
+
+            {confirmOpen && notebook && (
+                <SessionConfirmationModal
+                    notebook={notebook}
+                    notesCount={sessionData.notes.length}
+                    notesLoading={sessionData.notesLoading}
+                    notesError={sessionData.notesError}
+                    studyMinutes={validation.studyMinutes}
+                    breakMinutes={validation.breakMinutes}
+                    validation={validation}
+                    onCancel={() => setConfirmOpen(false)}
+                    onConfirm={startSession}
+                />
+            )}
+
+        </>
     );
 }

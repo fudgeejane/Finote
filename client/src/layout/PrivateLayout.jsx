@@ -33,6 +33,7 @@ import Styling from "../components/theme/Styling";
 import { useAuth } from "../auth/AuthContext";
 import { useDarkMode } from "../components/theme/DarkModeContext";
 import Logo from "../../../public/Finote.png";
+import { useFocusSessionMode } from "../features/focus-session/hooks/useFocusSession";
 
 const navigation = [
   {
@@ -133,6 +134,7 @@ export default function PrivateLayout() {
   const navigate = useNavigate();
   const { user, signOut, apiRequest } = useAuth();
   const { darkMode, toggleDarkMode } = useDarkMode();
+  const { active: focusSessionActive } = useFocusSessionMode();
   const reduceMotion = useReducedMotion();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -432,8 +434,10 @@ export default function PrivateLayout() {
   // FIX 1: added `self-start` (and `md:self-start` for the mobile-open state)
   // so the flex container doesn't stretch the sidebar to the full page height.
   // That lets `sticky top-0 h-dvh` actually stay pinned while scrolling.
-  const sidebarInactive = isMobileViewport ? !mobileSidebarOpen : sidebarCollapsed;
-  const sidebarClassName = mobileSidebarOpen
+  const sidebarInactive = focusSessionActive || (isMobileViewport ? !mobileSidebarOpen : sidebarCollapsed);
+  const sidebarClassName = focusSessionActive
+    ? "hidden"
+    : mobileSidebarOpen
     ? "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] translate-x-0 p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:translate-x-0 md:w-56 md:shadow-none lg:w-64"
     : `fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(14rem,calc(100vw-3rem))] -translate-x-full p-4 shadow-2xl md:sticky md:self-start md:inset-auto md:top-0 md:z-30 md:translate-x-0 md:shadow-none ${
       sidebarCollapsed
@@ -447,7 +451,7 @@ export default function PrivateLayout() {
     // `position: sticky` relative to the viewport. `clip` clips overflow
     // without creating a scroll container.
     <div className={`flex min-h-dvh overflow-x-clip ${styles.primaryBg} ${styles.primaryText} ${styles.themeTransition}`}>
-      <AnimatePresence>
+      {!focusSessionActive && <AnimatePresence>
         {mobileSidebarOpen && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -464,7 +468,7 @@ export default function PrivateLayout() {
             }}
           />
         )}
-      </AnimatePresence>
+      </AnimatePresence>}
       <aside
         ref={sidebarRef}
         id="app-sidebar"
@@ -713,7 +717,7 @@ export default function PrivateLayout() {
         </div>
       </aside>
 
-      {searchOpen && (
+      {!focusSessionActive && searchOpen && (
         <div
           className="search-overlay"
           role="presentation"
@@ -787,7 +791,7 @@ export default function PrivateLayout() {
         ref={mainRef}
         tabIndex={-1}
         className={`min-h-dvh min-w-0 flex-1 ${styles.themeTransition}`}>
-        <div className={`sticky top-0 z-30 -mb-2 flex h-14 items-center px-4 ${sidebarCollapsed ? "md:flex" : "md:hidden"}`}>
+        {!focusSessionActive && <div className={`sticky top-0 z-30 -mb-2 flex h-14 items-center px-4 ${sidebarCollapsed ? "md:flex" : "md:hidden"}`}>
           <button
             ref={mobileSidebarTriggerRef}
             type="button"
@@ -820,7 +824,7 @@ export default function PrivateLayout() {
               <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
-        </div>
+        </div>}
         <div
           style={{
             "--workspace-page-height": "calc(100dvh - 5rem)",
@@ -828,7 +832,7 @@ export default function PrivateLayout() {
               ? "calc(100dvh - 5rem)"
               : "calc(100dvh - 2rem)",
           }}
-          className="mx-auto min-h-0 w-full p-4"
+          className={`mx-auto min-h-0 w-full ${focusSessionActive ? "p-0" : "p-4"}`}
         >
           <Outlet />
         </div>

@@ -40,6 +40,10 @@ const addressFields = {
 };
 const allowedGenders = new Set(["", "male", "female", "prefer_not_to_say"]);
 const allowedProfileTypes = new Set(["student", "professional"]);
+const focusSessionDurationLimits = {
+  studyMinutes: { min: 1, max: 720 },
+  breakMinutes: { min: 1, max: 240 },
+};
 
 function validationError(message) {
   const error = new Error(message);
@@ -105,6 +109,10 @@ function getPublicProfile(user) {
     contactNumber: user.contactNumber,
     address: user.address,
     additionalInfo: user.additionalInfo,
+    focusSessionSettings: {
+      studyMinutes: user.focusSessionSettings?.studyMinutes ?? 25,
+      breakMinutes: user.focusSessionSettings?.breakMinutes ?? 5,
+    },
     profilePictureUrl: user.profilePictureUrl,
     emailVerified: Boolean(user.emailVerifiedAt),
     profileComplete:
@@ -461,6 +469,48 @@ function getProfile(req, res) {
   return res.status(200).json({ user: getPublicProfile(req.user) });
 }
 
+async function updateFocusSessionSettings(req, res) {
+  const settings = req.body;
+  const settingNames = Object.keys(focusSessionDurationLimits);
+
+  if (
+    !settings ||
+    typeof settings !== "object" ||
+    Array.isArray(settings) ||
+    Object.keys(settings).length !== settingNames.length ||
+    Object.keys(settings).some((name) => !settingNames.includes(name))
+  ) {
+    return res.status(400).json({ error: "Focus session settings are invalid." });
+  }
+
+  for (const [name, limits] of Object.entries(focusSessionDurationLimits)) {
+    const minutes = settings[name];
+    if (!Number.isInteger(minutes) || minutes < limits.min || minutes > limits.max) {
+      return res.status(400).json({
+        error: `${name === "studyMinutes" ? "Study" : "Break"} duration must be from ${limits.min} to ${limits.max} minutes.`,
+      });
+    }
+  }
+
+  try {
+    req.user.focusSessionSettings = {
+      studyMinutes: settings.studyMinutes,
+      breakMinutes: settings.breakMinutes,
+    };
+    await req.user.save();
+
+    return res.status(200).json({
+      settings: {
+        studyMinutes: req.user.focusSessionSettings.studyMinutes,
+        breakMinutes: req.user.focusSessionSettings.breakMinutes,
+      },
+    });
+  } catch (error) {
+    console.error("Focus session settings update failed:", error.message);
+    return res.status(500).json({ error: "Could not save focus session settings." });
+  }
+}
+
 async function deleteAccount(req, res) {
   const password = String(req.body?.password || "");
   if (!password) return res.status(400).json({ error: "Enter your password to delete your account." });
@@ -507,5 +557,6 @@ module.exports = {
   getProfile,
   searchAddress,
   uploadProfilePicture,
+  updateFocusSessionSettings,
   deleteAccount,
 };

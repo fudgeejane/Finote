@@ -1,7 +1,29 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { makeConversationTitle, readConversationTitle } = require("../controllers/FinnieController");
+const mongoose = require("mongoose");
+const Notebook = require("../models/Notebook");
+const Note = require("../models/Note");
+const { focusChat, makeConversationTitle, readConversationTitle } = require("../controllers/FinnieController");
 const { answer, retrieveExternalContext } = require("../services/FinnieAssistant");
+
+function setGroqTestEnvironment() {
+  const previous = {
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  return previous;
+}
+
+function restoreGroqTestEnvironment(previous) {
+  for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
 
 test("builds conversation titles from the first message keywords", () => {
   assert.equal(
@@ -15,6 +37,79 @@ test("validates and trims renamed conversation titles", () => {
   assert.equal(readConversationTitle("  "), "");
   assert.equal(readConversationTitle("x".repeat(121)), "");
   assert.equal(readConversationTitle(null), "");
+});
+
+test("retries an empty provider completion before returning a Finnie response", async () => {
+  const previousFetch = global.fetch;
+  const previousEnvironment = setGroqTestEnvironment();
+  let requestCount = 0;
+  global.fetch = async () => {
+    requestCount += 1;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: requestCount === 1 ? "  " : "Hi! How can I help with your study session?" } }],
+      }),
+    };
+  };
+
+  try {
+    const response = await answer({
+      message: "Hi Finnie",
+      history: [],
+      context: [],
+      externalContext: { sources: [], unavailable: false },
+    });
+    assert.equal(response, "Hi! How can I help with your study session?");
+    assert.equal(requestCount, 2);
+  } finally {
+    global.fetch = previousFetch;
+    restoreGroqTestEnvironment(previousEnvironment);
+  }
+});
+
+test("returns the assistant's string response from the focus chat endpoint", async () => {
+  const previousFetch = global.fetch;
+  const previousEnvironment = setGroqTestEnvironment();
+  const previousNotebookFindOne = Notebook.findOne;
+  const previousNoteFind = Note.find;
+  const notebookId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId();
+  let responseBody;
+  global.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: "Hi! How can I help with your study session?" } }] }),
+  });
+  Notebook.findOne = () => ({
+    select() { return this; },
+    async lean() { return { _id: notebookId, name: "Biology" }; },
+  });
+  Note.find = () => ({
+    sort() { return this; },
+    select() { return this; },
+    async lean() { return []; },
+  });
+
+  try {
+    await focusChat({
+      body: { message: "Hi Finnie", history: [], notebookId: String(notebookId), noteIds: [] },
+      user: { _id: userId, firstName: "Ari" },
+    }, {
+      json(body) {
+        responseBody = body;
+        return body;
+      },
+    });
+
+    assert.deepEqual(responseBody, { response: "Hi! How can I help with your study session?" });
+  } finally {
+    global.fetch = previousFetch;
+    Notebook.findOne = previousNotebookFindOne;
+    Note.find = previousNoteFind;
+    restoreGroqTestEnvironment(previousEnvironment);
+  }
 });
 
 test("sends the grounding rules, retrieved notes, and conversation history on every answer", async () => {

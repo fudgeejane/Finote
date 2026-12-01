@@ -1,0 +1,95 @@
+import { useEffect, useState } from "react";
+import { Clock3 } from "lucide-react";
+import Styling from "../../theme/Styling";
+import NotebookSelector from "./NotebookSelector";
+
+const MINIMUM_LOADING_MS = 2000;
+
+function NotebookGridSkeleton({ styles }) {
+    return (
+        <div role="status" aria-label="Loading your notebooks">
+            <span className="sr-only">Loading your notebooks...</span>
+            <div aria-hidden="true" className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                {[0, 1, 2].map((item) => (
+                    <div
+                        key={item}
+                        className={`flex min-h-40 animate-pulse flex-col justify-between rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}
+                    >
+                        <div className="flex flex-col items-start gap-3">
+                            <span className="h-3 w-12 rounded bg-black/10 dark:bg-white/10" />
+                            <span className="h-5 w-3/4 rounded bg-black/10 dark:bg-white/10" />
+                        </div>
+                        <div className="mt-5 flex items-center justify-between">
+                            <span className="h-3 w-24 rounded bg-black/10 dark:bg-white/10" />
+                            <span className="h-4 w-4 rounded-full bg-black/10 dark:bg-white/10" />
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+export default function FocusSetup({
+    notebooks, 
+    selectedNotebookId, 
+    onSelectNotebook, 
+    onConfigureTime, 
+    loading, 
+    error 
+}) {
+    const styles = Styling();
+    const [minimumLoadingElapsed, setMinimumLoadingElapsed] = useState(false);
+
+    useEffect(() => {
+        const timeoutId = window.setTimeout(
+            () => setMinimumLoadingElapsed(true),
+            MINIMUM_LOADING_MS,
+        );
+        return () => window.clearTimeout(timeoutId);
+    }, []);
+
+    const showSkeleton = loading || !minimumLoadingElapsed;
+
+    return (
+        <div className="focus-session-scroll mx-auto max-h-[calc(100dvh-2rem)] w-full max-w-5xl overflow-x-hidden overflow-y-auto space-y-6 px-1">
+            <header className={`flex flex-col gap-4 mb-6 sm:flex-row sm:items-end sm:justify-between `}>
+                <div>
+                    <h1 className={`${styles.pageHeaderText}`}>
+                        Focus session
+                    </h1>
+                    <p className={`${styles.pageSubheadText}`}>
+                        Study distraction-free with customizable study and break durations.                    </p>
+                </div>
+                <button 
+                    type="button" 
+                    onClick={onConfigureTime} 
+                    className={`flex items-center justify-center gap-1.5 text-sm border rounded-lg px-2.5 py-2 ${styles.buttonFrost}`}
+                >
+                    <Clock3 className="h-4 w-4" aria-hidden="true" />
+                    <span className="text-left">
+                        <span className="block">Configure time</span>
+                       
+                    </span>
+                </button>
+            </header>
+            {showSkeleton && <NotebookGridSkeleton styles={styles} />}
+            {!showSkeleton && error &&
+                <p
+                    role="alert" 
+                    className={`rounded-lg border p-3 text-sm ${styles.studyDanger}`}
+                >
+                    {error}
+                </p>
+            }
+            {!showSkeleton && !error &&
+                <NotebookSelector 
+                    notebooks={notebooks} 
+                    selectedNotebookId={selectedNotebookId} 
+                    onSelect={onSelectNotebook} 
+                    disabled={loading}
+                />
+            }
+        </div>
+    );
+}

@@ -213,6 +213,14 @@ const userSchema = new mongoose.Schema(
       default: () => ({}),
     },
 
+    focusSessionSettings: {
+      type: new mongoose.Schema({
+        studyMinutes: { type: Number, min: 1, max: 720, default: 25 },
+        breakMinutes: { type: Number, min: 1, max: 240, default: 5 },
+      }, { _id: false }),
+      default: () => ({}),
+    },
+
   },
   { timestamps: true }
 );

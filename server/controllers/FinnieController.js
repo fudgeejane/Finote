@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const Conversation = require("../models/Conversation");
-const { answerForUser } = require("../services/FinnieAssistant");
+const Notebook = require("../models/Notebook");
+const Note = require("../models/Note");
+const { answer, answerForUser } = require("../services/FinnieAssistant");
 
 function readMessage(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -157,6 +159,56 @@ async function chat(req, res) {
   }
 }
 
+function focusNoteText(value) {
+  return String(value || "")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\s*br\s*\/?>|<\/(p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ").trim();
+}
+
+async function focusChat(req, res) {
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const message = readMessage(body.message);
+  const history = Array.isArray(body.history) ? body.history : [];
+  const noteIds = Array.isArray(body.noteIds) ? [...new Set(body.noteIds.map(String))] : [];
+  if (!message || message.length > 2000 || !mongoose.isValidObjectId(body.notebookId) || noteIds.length > 50 || noteIds.some((id) => !mongoose.isValidObjectId(id)) || history.length > 10 || history.some((item) => !item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" || item.content.length > 2000) || Object.keys(body).some((key) => !["message", "history", "notebookId", "noteIds"].includes(key))) {
+    return res.status(400).json({ error: "Focus chat request is invalid." });
+  }
+  try {
+    const notebook = await Notebook.findOne({ _id: body.notebookId, user: req.user._id }).select("_id name").lean();
+    if (!notebook) return res.status(404).json({ error: "Notebook not found." });
+    const filter = { user: req.user._id, notebook: notebook._id };
+    if (noteIds.length) filter._id = { $in: noteIds };
+    let notes = await Note.find(filter).sort({ createdAt: 1 }).select("_id title content").lean();
+    if (noteIds.length !== notes.length) {
+      // A note may have been removed while the focus session was open.
+      // Keep the chat useful by falling back to the notebook's current notes.
+      notes = await Note.find({ user: req.user._id, notebook: notebook._id })
+        .sort({ createdAt: 1 })
+        .select("_id title content")
+        .lean();
+    }
+    const context = notes
+      .map((note) => ({
+        noteId: String(note._id),
+        notebook: notebook.name,
+        title: note.title,
+        content: focusNoteText(note.content).slice(0, 4000),
+      }))
+      .filter((note) => note.content)
+      .slice(0, 6);
+    const response = await answer({ message, history, context, externalContext: { sources: [], unavailable: false }, studentName: req.user.firstName });
+    return res.json({ response });
+  } catch (error) {
+    console.error("Focus Finnie request failed:", error.message);
+    return res.status(error.statusCode || 502).json({ error: "Finnie could not respond right now. Please try again." });
+  }
+}
+
 async function deleteConversation(req, res) {
   if (!mongoose.isValidObjectId(req.params.conversationId)) return res.status(400).json({ error: "Conversation ID is invalid." });
   const result = await Conversation.deleteOne({ _id: req.params.conversationId, user: req.user._id });
@@ -187,6 +239,7 @@ async function renameConversation(req, res) {
 
 module.exports = {
   chat,
+  focusChat,
   listConversations,
   createConversation,
   getConversation,

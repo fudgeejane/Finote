@@ -5,6 +5,7 @@ const {
   formatNote,
   generateStudyGuide,
   generateNoteGlossary,
+  getFocusConcepts,
   getById,
   list,
   remove,
@@ -25,6 +26,7 @@ const router = express.Router();
 router.use(RequireAuth);
 router.get("/", list);
 router.get("/recall-rush/history", readRecallRushHistory);
+router.get("/focus-concepts", getFocusConcepts);
 router.get("/:materialId", getById);
 router.post("/generate", generate);
 router.post("/format-note", formatNote);

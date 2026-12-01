@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const LearningActivity = require("../models/LearningActivity");
 const Note = require("../models/Note");
+const Notebook = require("../models/Notebook");
 const { validZone } = require("../utils/recordLearningActivity");
 const { recordLearningActivity } = require("../utils/recordLearningActivity");
 const { localDateTimeToUtc } = require("../utils/ZonedDateTime");
@@ -37,27 +38,36 @@ async function record(_req, res) {
 
 async function recordFocusSession(req, res) {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
-  const allowed = ["noteId", "sessionId", "durationMinutes", "timezone"];
+  const allowed = ["noteId", "notebookId", "sessionId", "durationMinutes", "timezone"];
+  const hasNote = mongoose.isValidObjectId(body.noteId);
+  const hasNotebook = mongoose.isValidObjectId(body.notebookId);
   if (Object.keys(body).some((key) => !allowed.includes(key)) ||
-      !mongoose.isValidObjectId(body.noteId) ||
+      (hasNote === hasNotebook) ||
+      (body.noteId !== undefined && !hasNote) ||
+      (body.notebookId !== undefined && !hasNotebook) ||
       typeof body.sessionId !== "string" || !/^[\w-]{1,100}$/.test(body.sessionId) ||
       !Number.isInteger(body.durationMinutes) || body.durationMinutes < 1 || body.durationMinutes > 120 ||
       !validZone(body.timezone)) {
     return res.status(400).json({ error: "Completed focus session is invalid." });
   }
-  const note = await Note.findOne({ _id: body.noteId, user: req.user._id }).select("_id title").lean();
-  if (!note) return res.status(404).json({ error: "Note not found." });
+  const source = hasNote
+    ? await Note.findOne({ _id: body.noteId, user: req.user._id }).select("_id title").lean()
+    : await Notebook.findOne({ _id: body.notebookId, user: req.user._id }).select("_id name").lean();
+  if (!source) return res.status(404).json({ error: hasNote ? "Note not found." : "Notebook not found." });
+  const referenceId = source._id;
+  const title = hasNote ? source.title : source.name;
+  const eventId = `pomodoro:${hasNote ? "note" : "notebook"}:${referenceId}:${body.sessionId}`;
   const event = await recordLearningActivity({
     user: req.user._id,
-    eventId: `pomodoro:${note._id}:${body.sessionId}`,
+    eventId,
     type: "pomodoro-completed",
-    reference: note._id,
-    title: note.title,
+    reference: referenceId,
+    title,
     session: body.sessionId,
     durationMinutes: body.durationMinutes,
     timezone: body.timezone,
   });
-  return res.status(201).json({ session: { completedAt: event.occurredAt, durationMinutes: event.durationMinutes, title: event.title } });
+  return res.status(201).json({ session: { completedAt: event.occurredAt, durationMinutes: event.durationMinutes, title: event.title, reference: String(referenceId) } });
 }
 
 async function summary(req, res) {

@@ -25,6 +25,7 @@ import CompleteProfilePage from "./pages/app/CompleteProfilePage";
 import StatusPage from "./components/pages/StatusPage";
 import FocusSessionPage from "./pages/app/FocusSessionPage";
 import FinniePage from "./pages/app/FinniePage";
+import { FocusSessionModeProvider } from "./features/focus-session/hooks/useFocusSession";
 
 function LegacyStudyToolsRedirect() {
   const { search, state } = useLocation();
@@ -55,7 +56,7 @@ const router = createBrowserRouter([
     children: [
       { path: "complete-profile", element: <CompleteProfilePage /> },
       {
-        element: <PrivateLayout />,
+        element: <FocusSessionModeProvider><PrivateLayout /></FocusSessionModeProvider>,
         children: [
           { path: "dashboard", element: <DashboardPage /> },
           { path: "home", element: <Navigate to="/dashboard" replace /> },

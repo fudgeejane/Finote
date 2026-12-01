@@ -31,8 +31,8 @@ async function completeChat(messages, options = {}) {
   if (!FREE_MODELS.has(model)) {
     throw providerError("GROQ_MODEL must be a model listed on Groq's Free Plan.", 503, "AI_MODEL_NOT_FREE");
   }
-  let response;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    let response;
     try {
       response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
@@ -69,25 +69,24 @@ async function completeChat(messages, options = {}) {
       await new Promise((resolve) => setTimeout(resolve, retryDelay(response)));
       continue;
     }
-    break;
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const statusCode = response.status === 413 ? 413 : response.status === 429 || response.status === 503 ? 503 : 502;
+      const code = response.status === 400
+        ? "AI_INVALID_REQUEST"
+        : response.status === 413
+          ? "AI_REQUEST_TOO_LARGE"
+          : response.status === 401 || response.status === 403
+          ? "AI_AUTH"
+          : response.status === 404 ? "AI_MODEL" : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
+      throw providerError(`Groq API returned HTTP ${response.status}: ${payload?.error?.message || "Request failed."}`, statusCode, code);
+    }
+    const content = payload?.choices?.[0]?.message?.content;
+    if (typeof content === "string" && content.trim()) return content.trim();
+    if (attempt === 1) {
+      throw providerError("Groq returned an empty or malformed response.", 502, "AI_EMPTY_RESPONSE");
+    }
   }
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const statusCode = response.status === 413 ? 413 : response.status === 429 || response.status === 503 ? 503 : 502;
-    const code = response.status === 400
-      ? "AI_INVALID_REQUEST"
-      : response.status === 413
-        ? "AI_REQUEST_TOO_LARGE"
-        : response.status === 401 || response.status === 403
-        ? "AI_AUTH"
-        : response.status === 404 ? "AI_MODEL" : statusCode === 503 ? "AI_CAPACITY" : "AI_UPSTREAM";
-    throw providerError(`Groq API returned HTTP ${response.status}: ${payload?.error?.message || "Request failed."}`, statusCode, code);
-  }
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) {
-    throw providerError("Groq returned an empty or malformed response.", 502, "AI_EMPTY_RESPONSE");
-  }
-  return content.trim();
 }
 
 async function listModels() {

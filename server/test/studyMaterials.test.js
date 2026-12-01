@@ -26,6 +26,7 @@ let notebook;
 let firstNote;
 const originalGenerate = AIStudyTools.generateStudyMaterial;
 const originalGenerateGlossary = AIStudyTools.generateGlossary;
+const originalGenerateStudyGuide = AIStudyTools.generateStudyGuide;
 const originalEvaluateRecallAnswer = AIStudyTools.evaluateRecallAnswer;
 
 async function createUser(email) {
@@ -89,6 +90,7 @@ before(async () => {
 beforeEach(async () => {
   AIStudyTools.generateStudyMaterial = originalGenerate;
   AIStudyTools.generateGlossary = originalGenerateGlossary;
+  AIStudyTools.generateStudyGuide = originalGenerateStudyGuide;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
   await StudyMaterial.deleteMany({});
   await StudyProgress.deleteMany({});
@@ -111,6 +113,7 @@ beforeEach(async () => {
 afterEach(() => {
   AIStudyTools.generateStudyMaterial = originalGenerate;
   AIStudyTools.generateGlossary = originalGenerateGlossary;
+  AIStudyTools.generateStudyGuide = originalGenerateStudyGuide;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
 });
 
@@ -143,6 +146,31 @@ test("generates a selected-note-only glossary with the stable Finnie Insights re
   assert.equal(source.content, firstNote.content);
 
   const inaccessible = await request(`/api/study-materials/glossary/${firstNote._id}`, secondToken);
+  assert.equal(inaccessible.status, 404);
+});
+
+test("generates key concepts and glossary for only the requested note", async () => {
+  let source;
+  AIStudyTools.generateStudyGuide = async (note) => {
+    source = note;
+    return {
+      glossary: [{ term: "Cell", definition: "The basic unit of life." }],
+      keyConcepts: [{ title: "Cell structure", detail: "Cells are the basic units of life." }],
+    };
+  };
+
+  const response = await request(`/api/study-materials/study-guide/${firstNote._id}`, firstToken);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.studyGuide, {
+    noteId: String(firstNote._id),
+    noteTitle: "Cell structure",
+    glossary: [{ term: "Cell", definition: "The basic unit of life." }],
+    keyConcepts: [{ title: "Cell structure", detail: "Cells are the basic units of life." }],
+  });
+  assert.equal(source.content, firstNote.content);
+
+  const inaccessible = await request(`/api/study-materials/study-guide/${firstNote._id}`, secondToken);
   assert.equal(inaccessible.status, 404);
 });
 
