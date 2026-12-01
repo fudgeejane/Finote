@@ -13,7 +13,6 @@ import DashboardPage from "./pages/app/DashboardPage";
 import NotesPage from "./pages/app/NotesPage";
 import FlashcardsPage from "./pages/app/FlashcardsPage";
 import MockExamsPage from "./pages/app/MockExamsPage";
-import FlashCardPage from "./pages/app/FlashCardPage";
 import MockExamPage from "./pages/app/MockExamPage";
 import RecallRushPage from "./pages/app/RecallRushPage";
 import MatchingTypePage from "./pages/app/MatchingTypePage";
@@ -72,7 +71,7 @@ const router = createBrowserRouter([
           { path: "finnie", element: <FinniePage /> },
           { path: "ai-chat", element: <Navigate to="/finnie" replace /> },
           { path: "flashcards", element: <FlashcardsPage /> },
-          { path: "flashcards/:materialId", element: <FlashCardPage /> },
+          { path: "flashcards/:materialId", element: <FlashcardsPage /> },
           { path: "mock-exams", element: <MockExamsPage /> },
           { path: "mock-exams/:materialId", element: <MockExamPage /> },
           { path: "progress", element: <ProgressPage /> },

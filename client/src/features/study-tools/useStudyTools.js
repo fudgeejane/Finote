@@ -23,7 +23,7 @@ export function useStudyTools(activeTab) {
     const [modalOpen, setModalOpen] = useState(false);
     const [deleteItem, setDeleteItem] = useState(null);
     const [menuItemId, setMenuItemId] = useState(null);
-    const [sortOrder, setSortOrder] = useState("recent");
+    const [sortOrder, setSortOrder] = useState("newest");
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState("");
     const deleteDialogRef = useRef(null);
@@ -35,9 +35,8 @@ export function useStudyTools(activeTab) {
         if (sortOrder === "title-desc") return second.title.localeCompare(first.title);
         const firstCreated = Date.parse(first.createdAt) || 0;
         const secondCreated = Date.parse(second.createdAt) || 0;
-        return sortOrder === "oldest"
-            ? firstCreated - secondCreated
-            : secondCreated - firstCreated;
+        if (sortOrder === "oldest") return firstCreated - secondCreated;
+        return secondCreated - firstCreated;
     });
 
     useDialogFocus(deleteDialogRef, () => setDeleteItem(null), deleting);
@@ -95,15 +94,17 @@ export function useStudyTools(activeTab) {
         return () => { active = false; };
     }, [apiRequest, initialNoteId, user?.id]);
 
-    const generateMaterial = async (configuration, type) => {
+    const generateMaterial = async (configuration, type, { deferNavigation = false } = {}) => {
         const { material } = await apiRequest("/study-materials/generate", {
             method: "POST",
             body: JSON.stringify({ ...configuration, type }),
         });
         if (type === "flashcards") setDecks((currentDecks) => [material, ...currentDecks]);
         else setExams((currentExams) => [material, ...currentExams]);
+        if (deferNavigation) return material;
         setModalOpen(false);
         navigate(`/${type}/${encodeURIComponent(material.id)}`);
+        return material;
     };
 
     const deleteMaterial = async () => {

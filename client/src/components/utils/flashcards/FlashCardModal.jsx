@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import Styling from "../../theme/Styling";
-import StudyNotePicker from "./StudyNotePicker";
-import showStudyToast from "./studyToast.js";
-import useDialogFocus from "./useDialogFocus";
+import StudyNotePicker from "../study tools/StudyNotePicker";
+import showStudyToast from "../study tools/studyToast.js";
+import useDialogFocus from "../study tools/useDialogFocus";
 
-export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, initialNoteId = "" }) {
+const MAX_ESTIMATED_PROGRESS = 95;
+
+export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, onComplete, initialNoteId = "" }) {
     const styles = Styling();
     const dialogRef = useRef(null);
     const initialNote = notes.find((note) => note.id === initialNoteId);
@@ -15,6 +17,8 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
     const [title, setTitle] = useState("");
     const [instructions, setInstructions] = useState("");
     const [loading, setLoading] = useState(false);
+    const [generationProgress, setGenerationProgress] = useState(0);
+    const [generationComplete, setGenerationComplete] = useState(false);
     const [generationError, setGenerationError] = useState("");
 
     const notebookNotes = notes.filter((note) => note.notebookId === selectedNotebookId);
@@ -35,6 +39,14 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
 
     useDialogFocus(dialogRef, onClose, loading);
 
+    useEffect(() => {
+        if (!loading || generationComplete) return undefined;
+        const timer = window.setInterval(() => {
+            setGenerationProgress((current) => Math.min(current + 1, MAX_ESTIMATED_PROGRESS));
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [loading, generationComplete]);
+
     const selectNote = (noteId, checked) => {
         setSelectedNoteIds((current) => checked
             ? [...current, noteId]
@@ -52,21 +64,29 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
     const generate = async () => {
         if (loading || !canGenerate) return;
         setGenerationError("");
+        setGenerationProgress(1);
+        setGenerationComplete(false);
         setLoading(true);
+        let material;
         try {
-            await onGenerate({
+            material = await onGenerate({
                 title: finalTitle,
                 notebookId: selectedNotebookId,
                 noteIds: selectedNoteIds,
                 instructions: instructions.trim(),
             });
-            showStudyToast("Flashcards generated and saved.");
         } catch (error) {
             const message = error.message || "Unable to generate your flashcards. Please try again.";
             setGenerationError(message);
-            showStudyToast(message, { kind: "error", actionLabel: "Retry", onAction: () => void generate() });
+            setGenerationProgress(0);
             setLoading(false);
+            return;
         }
+        setGenerationComplete(true);
+        setGenerationProgress(100);
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        onComplete(material);
+        showStudyToast("Flashcards generated and saved.");
     };
 
     const inputClass = `mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm ${styles.input}`;
@@ -94,7 +114,7 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
                             Create a flashcard set
                         </h2>
                         <p className={`mt-1 text-sm ${styles.secondaryText}`}>
-                            Choose a notebook and the notes to turn into study cards.
+                            Flashcards cover key information across every selected note.
                         </p>
                     </div>
                     <button type="button" onClick={onClose} disabled={loading} aria-label="Close dialog" className={`rounded-full p-1 ${styles.closeButton} ${styles.studyFocusRing} disabled:cursor-not-allowed`}>
@@ -156,35 +176,63 @@ export default function FlashCardModal({ notes, notebooks, onClose, onGenerate, 
                                 className={`${inputClass} resize-none`}
                             />
                         </label>
+                        {loading && (
+                            <div className={`space-y-2 rounded-lg border p-3 text-sm ${styles.border} ${styles.secondaryBg}`}>
+                                <p role="status" className="sr-only">
+                                    Generating flashcards. Long notes can take a while.
+                                </p>
+                                <div aria-hidden="true" className={`flex items-center justify-between gap-3 font-medium ${styles.primaryText}`}>
+                                    <span>Generating flashcards</span>
+                                    <span>{generationProgress}%</span>
+                                </div>
+                                <div
+                                    role="progressbar"
+                                    aria-label="Estimated flashcard generation progress"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={generationProgress}
+                                    className={`h-2 overflow-hidden rounded-full ${styles.grayBg2}`}
+                                >
+                                    <div
+                                        className="h-full rounded-full bg-blue-600 transition-[width] duration-300 motion-reduce:transition-none"
+                                        style={{ width: `${generationProgress}%` }}
+                                    />
+                                </div>
+                                <p className={styles.secondaryText}>
+                                    Long notes can take a while. This progress is an estimate and reaches 100% when generation finishes.
+                                </p>
+                            </div>
+                        )}
+                        {generationError && (
+                            <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>
+                                <span className="min-w-0 flex-1 break-words">{generationError}</span>
+                                <button
+                                    type="button"
+                                    disabled={loading}
+                                    onClick={() => void generate()}
+                                    className={`rounded-md px-2 py-1 font-medium underline disabled:cursor-not-allowed disabled:opacity-50 ${styles.studyFocusRing}`}
+                                >
+                                    Retry
+                                </button>
+                            </div>
+                        )}
                     </div>
 
-                    <footer className={`border-t px-4 py-3 flex items-center gap-2 justify-between ${styles.border}`}>
-                        {generationError && (
-                            <p role="alert" className={`mb-3 rounded-lg border px-3 py-2 text-sm ${styles.studyDanger}`}>
-                                {generationError}
-                            </p>
-                        )}
-
-                        {!canGenerate && (
-                            <p className={`mt-2 text-right text-xs ${styles.studyMutedText}`}>
-                                {selectedNoteIds.length ? validationMessage : "Select at least one note"}
-                            </p>
-                        )}
-
+                    <footer className={`border-t px-4 py-3 flex items-center gap-2 justify-end ${styles.border}`}>
                         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                             
                             <button 
                                 type="button" 
                                 onClick={onClose} 
                                 disabled={loading} 
-                                className={`rounded-lg px-4 py-2 text-xs ${styles.buttonFrost}`}
+                                className={`rounded-lg px-4 py-2 text-sm font-semibold ${styles.buttonFrost}`}
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={loading || !canGenerate}
-                                className={`rounded-lg px-4 py-2 text-xs ${styles.buttonPrimary}`}
+                                className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${styles.buttonPrimary}`}
                             >
                                 {loading && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
                                 {loading ? "Generating flashcards..." : "Generate flashcards"}

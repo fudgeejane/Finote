@@ -3,21 +3,30 @@ import { useParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { shuffledIndices } from "./flashcardHelpers";
 
+const MIN_STUDY_LOADING_MS = 2000;
+
 export function useFlashcards() {
     const { materialId } = useParams();
     const { apiRequest } = useAuth();
     const [loadState, setLoadState] = useState(null);
+    const [minimumLoadingState, setMinimumLoadingState] = useState({ materialId: null, elapsed: false });
     const [notebookName, setNotebookName] = useState({ materialId: null, name: "" });
     const [progress, setProgress] = useState({ materialId: null, cardIndex: 0, showAnswer: false, complete: false });
     const [ratings, setRatings] = useState({ materialId: null, byCard: {} });
     const [cardOrder, setCardOrder] = useState({ materialId: null, indices: [] });
     const [reviewOnly, setReviewOnly] = useState(false);
+    const [reviewIndices, setReviewIndices] = useState({ materialId: null, indices: [] });
     const [flipStarted, setFlipStarted] = useState(false);
     const [activityError, setActivityError] = useState("");
+    const [saveStatus, setSaveStatus] = useState("saved");
+    const [saveError, setSaveError] = useState("");
+    const [saveRetry, setSaveRetry] = useState(0);
     const completionEventRef = useRef("");
+    const saveRequestRef = useRef(0);
     const isCurrentMaterial = loadState?.materialId === materialId;
     const material = isCurrentMaterial ? loadState.material : null;
-    const loading = !isCurrentMaterial || loadState.status === "loading";
+    const minimumLoadingElapsed = minimumLoadingState.materialId === materialId && minimumLoadingState.elapsed;
+    const loading = !minimumLoadingElapsed || !isCurrentMaterial || loadState.status === "loading";
     const error = isCurrentMaterial ? loadState.error : "";
     const cardIndex = progress.materialId === materialId ? progress.cardIndex : 0;
     const showAnswer = progress.materialId === materialId && progress.showAnswer;
@@ -25,7 +34,10 @@ export function useFlashcards() {
     const allIndices = cardOrder.materialId === materialId
         ? cardOrder.indices
         : material?.cards.map((_, index) => index) || [];
-    const cardIndices = reviewOnly ? allIndices.filter((index) => ratings.materialId === materialId && ratings.byCard[index] === "review-again") : allIndices;
+    const missedIndices = allIndices.filter((index) => ratings.materialId === materialId && ratings.byCard[index] === "review-again");
+    const cardIndices = reviewOnly
+        ? (reviewIndices.materialId === materialId ? reviewIndices.indices : missedIndices)
+        : allIndices;
     const sourceIndex = cardIndices[cardIndex];
     const currentCard = material && Number.isInteger(sourceIndex) ? material.cards[sourceIndex] : null;
     const cardRating = ratings.materialId === materialId ? ratings.byCard[sourceIndex] : undefined;
@@ -42,6 +54,8 @@ export function useFlashcards() {
 
     useEffect(() => {
         let active = true;
+        let minimumLoadingTimer;
+        const loadingStartedAt = Date.now();
         apiRequest(`/study-materials/${encodeURIComponent(materialId)}`)
             .then(async ({ material: savedMaterial }) => {
                 if (!active) return;
@@ -59,18 +73,44 @@ export function useFlashcards() {
                     .then(({ notebook }) => { if (active) setNotebookName({ materialId, name: notebook?.name || "" }); })
                     .catch(() => {});
                 const saved = await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/progress`);
-                setCardOrder({ materialId, indices: saved.state?.indices?.length === savedMaterial.cards.length ? saved.state.indices : savedMaterial.cards.map((_, index) => index) });
+                const indices = saved.state?.indices?.length === savedMaterial.cards.length
+                    ? saved.state.indices
+                    : savedMaterial.cards.map((_, index) => index);
+                const savedRatings = saved.state?.ratings || {};
+                const isReviewOnly = Boolean(saved.state?.reviewOnly);
+                setCardOrder({ materialId, indices });
                 setProgress({ materialId, cardIndex: saved.state?.cardIndex || 0, showAnswer: Boolean(saved.state?.showAnswer), complete: Boolean(saved.state?.complete) });
                 if (saved.state?.complete && saved.state?.sessionId) completionEventRef.current = saved.state.sessionId;
                 setFlipStarted(false);
-                setRatings({ materialId, byCard: saved.state?.ratings || {} });
-                setReviewOnly(Boolean(saved.state?.reviewOnly));
+                setRatings({ materialId, byCard: savedRatings });
+                setReviewOnly(isReviewOnly);
+                setSaveStatus("pending");
+                setReviewIndices({
+                    materialId,
+                    indices: isReviewOnly
+                        ? (Array.isArray(saved.state?.reviewIndices)
+                            ? saved.state.reviewIndices
+                            : indices.filter((index) => savedRatings[index] === "review-again"))
+                        : [],
+                });
             })
             .catch((loadError) => {
                 if (active) setLoadState({ materialId, status: "error", material: null, error: loadError.message });
+            })
+            .finally(() => {
+                if (!active) return;
+                const remainingLoadingTime = MIN_STUDY_LOADING_MS - (Date.now() - loadingStartedAt);
+                if (remainingLoadingTime > 0) {
+                    minimumLoadingTimer = window.setTimeout(() => {
+                        if (active) setMinimumLoadingState({ materialId, elapsed: true });
+                    }, remainingLoadingTime);
+                } else {
+                    setMinimumLoadingState({ materialId, elapsed: true });
+                }
             });
         return () => {
             active = false;
+            if (minimumLoadingTimer) window.clearTimeout(minimumLoadingTimer);
         };
     }, [apiRequest, materialId]);
 
@@ -80,8 +120,10 @@ export function useFlashcards() {
             const target = event.target;
             if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
             const onFlipControl = target instanceof HTMLElement && target.closest("button[aria-label='Reveal answer'], button[aria-label='Show question']");
+            const onInteractiveControl = target instanceof HTMLElement && target.closest("button, a, input, textarea, select");
             if (event.key === "ArrowLeft") {
                 event.preventDefault();
+                setSaveStatus("pending");
                 setProgress((current) => ({
                     materialId,
                     cardIndex: Math.max(0, (current.materialId === materialId ? current.cardIndex : 0) - 1),
@@ -90,15 +132,17 @@ export function useFlashcards() {
                 }));
             } else if (event.key === "ArrowRight") {
                 event.preventDefault();
+                setSaveStatus("pending");
                 setProgress((current) => ({
                     materialId,
                     cardIndex: Math.min(cardIndices.length - 1, (current.materialId === materialId ? current.cardIndex : 0) + 1),
                     showAnswer: false,
                     complete: false,
                 }));
-            } else if ((event.key === " " || event.key === "Enter") && !onFlipControl) {
+            } else if ((event.key === " " || event.key === "Enter") && !onFlipControl && !onInteractiveControl) {
                 event.preventDefault();
                 setFlipStarted(true);
+                setSaveStatus("pending");
                 setProgress((current) => ({ ...current, materialId, showAnswer: !current.showAnswer, complete: false }));
             }
         };
@@ -106,12 +150,15 @@ export function useFlashcards() {
         return () => document.removeEventListener("keydown", handleKeyDown);
     }, [apiRequest, cardIndices.length, complete, material, materialId]);
 
-    const moveTo = (nextIndex) => setProgress({
-        materialId,
-        cardIndex: nextIndex,
-        showAnswer: false,
-        complete: false,
-    });
+    const moveTo = (nextIndex) => {
+        setSaveStatus("pending");
+        setProgress({
+            materialId,
+            cardIndex: nextIndex,
+            showAnswer: false,
+            complete: false,
+        });
+    };
 
     const completeRound = async () => {
         if (cardIndices.some((index) => !["got-it", "review-again"].includes(ratings.byCard[index]))) {
@@ -120,6 +167,7 @@ export function useFlashcards() {
         }
         const eventId = completionEventRef.current || crypto.randomUUID();
         completionEventRef.current = eventId;
+        setSaveStatus("pending");
         setProgress({ materialId, cardIndex, showAnswer: false, complete: true, sessionId: eventId });
         try {
             await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/sessions`, { method: "POST", body: JSON.stringify({ sessionId: eventId, indices: cardIndices, ratings: ratings.byCard, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }) });
@@ -128,6 +176,7 @@ export function useFlashcards() {
     };
 
     const rateCard = (rating) => {
+        setSaveStatus("pending");
         setRatings((current) => ({
             materialId,
             byCard: {
@@ -140,6 +189,7 @@ export function useFlashcards() {
     const restart = () => {
         completionEventRef.current = "";
         setReviewOnly(false);
+        setReviewIndices({ materialId, indices: [] });
         moveTo(0);
         setRatings({ materialId, byCard: {} });
     };
@@ -147,7 +197,14 @@ export function useFlashcards() {
     const shuffle = () => {
         if (!material) return;
         completionEventRef.current = "";
-        setCardOrder({ materialId, indices: shuffledIndices(material.cards.length) });
+        const indices = shuffledIndices(material.cards.length);
+        setCardOrder({ materialId, indices });
+        if (reviewOnly) {
+            setReviewIndices({
+                materialId,
+                indices: indices.filter((index) => ratings.byCard[index] === "review-again"),
+            });
+        }
         moveTo(0);
     };
 
@@ -155,15 +212,56 @@ export function useFlashcards() {
         if (!allIndices.some((index) => ratings.byCard[index] === "review-again")) return;
         completionEventRef.current = "";
         setReviewOnly(true);
+        setReviewIndices({
+            materialId,
+            indices: allIndices.filter((index) => ratings.byCard[index] === "review-again"),
+        });
+        setSaveStatus("pending");
         setProgress({ materialId, cardIndex: 0, showAnswer: false, complete: false });
     };
 
     useEffect(() => {
         if (!material || progress.materialId !== materialId) return;
-        const timer = setTimeout(() => apiRequest(`/study-materials/${encodeURIComponent(materialId)}/progress`, { method: "PUT", body: JSON.stringify({ state: { ...progress, ratings: ratings.byCard, indices: cardOrder.indices, reviewOnly } }) }).catch(() => {}), 300);
-        return () => clearTimeout(timer);
-    }, [apiRequest, material, materialId, progress, ratings, cardOrder, reviewOnly]);
+        const requestId = ++saveRequestRef.current;
+        const timer = setTimeout(async () => {
+            setSaveStatus("saving");
+            setSaveError("");
+            try {
+                await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/progress`, {
+                    method: "PUT",
+                    body: JSON.stringify({
+                        state: {
+                            ...progress,
+                            ratings: ratings.byCard,
+                            indices: cardOrder.indices,
+                            reviewOnly,
+                            reviewIndices: reviewIndices.indices,
+                        },
+                    }),
+                });
+                if (saveRequestRef.current === requestId) setSaveStatus("saved");
+            } catch (error) {
+                if (saveRequestRef.current === requestId) {
+                    setSaveStatus("error");
+                    setSaveError(error.message);
+                }
+            }
+        }, 300);
+        return () => {
+            clearTimeout(timer);
+            if (saveRequestRef.current === requestId) saveRequestRef.current += 1;
+        };
+    }, [apiRequest, material, materialId, progress, ratings, cardOrder, reviewOnly, reviewIndices, saveRetry]);
 
 
-    return { activityError, cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, setFlipStarted, setProgress, showAnswer, shuffle };
+    const updateProgress = (nextProgress) => {
+        setSaveStatus("pending");
+        setProgress(nextProgress);
+    };
+    const retrySave = () => {
+        setSaveStatus("pending");
+        setSaveRetry((current) => current + 1);
+    };
+
+    return { activityError, cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, saveError, saveStatus, retrySave, setFlipStarted, setProgress: updateProgress, showAnswer, shuffle };
 }

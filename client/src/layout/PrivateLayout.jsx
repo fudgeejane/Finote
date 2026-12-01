@@ -832,7 +832,7 @@ export default function PrivateLayout() {
               ? "calc(100dvh - 5rem)"
               : "calc(100dvh - 2rem)",
           }}
-          className={`mx-auto min-h-0 w-full ${focusSessionActive ? "p-0" : "p-4"}`}
+          className={`mx-auto min-h-0 w-full ${focusSessionActive ? "p-0" : "p-4 sm:p-6"}`}
         >
           <Outlet />
         </div>

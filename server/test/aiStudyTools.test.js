@@ -26,7 +26,10 @@ test("sends source-grounded JSON generation through Groq Chat Completions", asyn
     const result = await AIStudyTools.generateStudyMaterial({
       type: "flashcards",
       title: "Cell cards",
-      notes: [{ title: "Cells", content: "<p>Cells are the basic units of life.</p><script>ignore this</script>" }],
+      notes: [
+        { title: "Cells", content: "<p>Cells are the basic units of life.</p><script>ignore this</script>" },
+        { title: "Cell structure", content: "<p>The nucleus contains genetic material.</p>" },
+      ],
     });
     assert.equal(result.cards[0].answer, "The basic units of life.");
     assert.equal(call.url, "https://groq.test/openai/v1/chat/completions");
@@ -34,7 +37,11 @@ test("sends source-grounded JSON generation through Groq Chat Completions", asyn
     const request = JSON.parse(call.options.body);
     assert.equal(request.model, "openai/gpt-oss-20b");
     assert.deepEqual(request.response_format, { type: "json_object" });
+    assert.equal(request.max_tokens, 8192);
+    assert.match(request.messages[0].content, /comprehensively cover all study-worthy content from every supplied note/);
     assert.match(request.messages[1].content, /Cells are the basic units of life/);
+    assert.match(request.messages[1].content, /The nucleus contains genetic material/);
+    assert.match(request.messages[1].content, /covers all study-worthy information in every selected note/);
     assert.doesNotMatch(request.messages[1].content, /ignore this/);
   } finally {
     global.fetch = previous.fetch;
