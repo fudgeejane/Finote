@@ -491,6 +491,7 @@ async function saveAttempt(req, res) {
       sessionId: session.sessionId,
       noteId: String(note._id),
       noteTitle: note.title,
+      notebookId: String(note.notebook),
       questionBankVersion: session.questionBankVersion,
       questions: session.questions,
       questionIndices: session.questionIndices,
@@ -503,6 +504,7 @@ async function saveAttempt(req, res) {
       timeUsedSeconds: body.timeUsedSeconds,
       remainingLives: body.remainingLives,
       status: body.status,
+      timedOut: body.status === "time-up",
       answers,
     };
     const updated = await RecallRushProgress.findOneAndUpdate(

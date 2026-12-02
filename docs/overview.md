@@ -1,104 +1,104 @@
 # Finote Overview
 
-Finote is a student-focused study workspace that brings class organization, note-taking, active recall, practice assessments, and learning progress into one application. It is delivered as a React single-page application with an Express API and MongoDB-backed account services.
+Finote is a student-focused study workspace for organizing course notes and turning them into guided study activities. Students can keep notes in notebooks, use Finnie for study support, practice with AI-generated materials, and plan focused study sessions. The application is a React single-page client backed by an Express API and MongoDB.
 
-## Core features
+## Study features
 
-### Account and profile management
+### Notes and notebooks
 
-- User registration, email verification, login, logout, and password recovery
-- Protected workspace routes for signed-in users
-- Profile completion and profile picture uploads
-- “Remember me” sessions, refresh-token rotation, and secure session handling
-- Account, notification, and preference settings
+Notebooks group notes by course or subject. The Notes workspace provides:
 
-### Notes and study materials
+- Create, rename, search, edit, and delete notes within a notebook
+- A rich-text editor with headings, paragraphs, lists, quotes, code blocks, text formatting and color, highlights, images, tables, and equations
+- Undo and redo, keyboard save, and safeguards for unsaved edits when changing notes or leaving the page
+- Export notes and import PDF, DOC, DOCX, PPT, PPTX, and TXT documents as editable notes, with a preview before the import is committed
+- Finnie Insights that extract a glossary of important terms from a saved note
 
-- Create, edit, search, format, and delete rich-text notes
-- Organize notes in notebooks
-- Undo and redo note changes
-- Import PDF, DOCX, PPTX, and TXT files into editable notes
-- Download and retain original imported files for reference
-- Sanitize imported content before preview and storage
-- Search across notes and other study content
+Notes are the primary source material for the study tools. Generated content is based on the notes selected by the student.
 
-### AI-powered study support
+### Focus Session
 
-- Finnie, Finote’s study assistant, for general questions and study guidance
-- Use saved notes as context for note-specific assistance
-- Public Wikipedia lookups for relevant general-information questions
-- Markdown-formatted responses with public-source links when external information is used
-- Finnie chat history with conversation management features such as rename and delete
+Focus Session is a timed study workspace organized around a selected notebook and its notes:
 
-### Flashcards and active recall
+- Configure study and break durations; the defaults are 25 minutes of study and 5 minutes of break
+- Follow alternating study and break timer phases, with controls to pause, resume, or finish
+- Read the selected notebook’s study materials alongside the timer
+- Open Finnie Insights for key concepts and study guidance based on the notebook’s saved notes
+- Open a Finnie chat in the study workspace for notebook-related questions
+- See motivational prompts during a session and receive confirmation before leaving an active session
 
-- Generate flashcards from selected notes
-- Study saved flashcard decks
-- Track flashcard study progress
-- Review cards through a timed Recall Rush challenge
-- Recall Rush lives, results, and saved attempt history
-- Practice matching questions generated from flashcard decks
+Finishing a session sends its completion to the learning-activity API. An unfinished session is not presented as a completed activity.
 
-### Mock exams and practice
+### Finnie
 
-- Generate mock exams from note sections
-- Support multiple question formats
-- Take practice exams and review results
-- Use practice activity as part of the wider learning-progress view
+Finnie is Finote’s AI study companion. The main Finnie chat supports general questions as well as questions about saved notes:
 
-### Focus sessions
+- Searches relevant passages from the student’s notes across notebooks to answer note-specific questions
+- Identifies the notebook and note used for note-grounded answers
+- Can use public Wikipedia sources for relevant general-information questions and link to those sources
+- Maintains saved conversations with controls to start a chat, reopen history, rename conversations, and delete them
 
-- Start timed, structured study sessions
-- Configure study and break durations
-- Work with selected notes and study materials in one workspace
-- View key concepts and focus insights during or after a session
-- Chat with Finnie while studying
-- Receive motivational prompts and session guidance
+Finnie does not have general access to private account information. Note context is retrieved for a request as needed; the assistant should not be treated as having access to unrelated account details or activity.
 
-### Class scheduling and reminders
+### Flashcards
 
-- Create and manage weekly class schedules
-- Support recurring classes and upcoming events
-- Prevent overlapping schedule entries
-- Configure event and class reminders
-- Receive notification and email reminder support where configured
+Flashcard decks are generated from one or more selected notes in a notebook. Students can name a deck and provide optional generation instructions. Generated cards are saved as study material and can be:
 
-### Dashboard and learning progress
+- Studied one card at a time by revealing its answer
+- Rated while studying to track progress through the deck
+- Shuffled or restarted
+- Reviewed again as a separate review of missed cards
 
-- View a central dashboard for study activity and upcoming work
-- Track learning activity across study tools
-- Review progress summaries and assessment information
-- View recent activity, study statistics, and progress-oriented insights
+Decks can be searched by deck or notebook name, sorted, and deleted. Flashcards are designed to cover study-worthy information from the selected notes.
 
-### Experience and support features
+### Mock exams
 
-- Responsive layouts for the main workspace
-- Light and dark themes with saved preferences and system-theme support
-- Public landing, contact, Terms of Service, and Privacy Policy pages
-- Feedback submission from the application
-- Toast notifications, loading states, empty states, and retryable error handling
+Mock exams are generated from selected notes in a notebook. When creating an exam, students can choose its title, difficulty, question count, question formats, and optional instructions. Supported formats are:
 
-## System characteristics
+- Multiple Choice
+- True or False
+- Identification
+- Enumeration
+- Problem Solving
 
-- **Frontend:** React, Vite, React Router, Tailwind CSS, and reusable feature components
-- **Backend:** Node.js, Express, and Mongoose
-- **Database:** MongoDB for account and session persistence
-- **File processing:** Server-side document extraction with size, timeout, decompression, and rate limits
-- **AI provider:** GroqCloud through a server-side client; API keys are not exposed to the browser
+Students can work through questions, navigate between questions, and submit an exam. The exam view provides saved attempts, scores, and answer review, including explanations where available. Exams can be retaken, and the exam workspace also offers an action to make flashcards.
+
+### Matching Type
+
+Matching Type turns terms and definitions from a selected note into a matching round:
+
+- Choose a notebook and note; each round uses that note’s content
+- Review term-definition pairs in sections, matching each term with its definition to unlock the next section
+- See round progress, incorrect matches, number of attempts, and elapsed time
+- Review the completed-round result and retry saving if needed
+- Revisit saved attempt history for a notebook or note
+
+Only completed rounds are saved to matching history; leaving or restarting an unfinished round discards its progress.
+
+### Recall Rush
+
+Recall Rush is a timed active-recall challenge based on one selected note. Questions are prepared from that note, then presented one at a time:
+
+- Answer each question before its one-minute timer expires; a timeout counts as an incorrect answer
+- Start with ten lives; incorrect answers and timeouts reduce the remaining lives
+- See whether an answer is correct, along with the expected answer and explanation
+- Review the attempt’s accuracy, missed questions, and past attempts for the selected note
+- Retry question preparation or retry saving an attempt if a request fails
+
+The challenge displays its passing-score threshold before play. Attempt outcomes, including completion or running out of lives, are available in Recall Rush history.
+
+## Other workspace features
+
+- **Dashboard and progress:** View notebooks, recent completed study activity, and the current streak. Learning Progress includes saved-result progress by subject, Finnie recommendations based on saved study aggregates, an activity heatmap, weekday patterns, performance trends, and chronological study history. Flashcards, Mock Exams, Recall Rush, and Matching Type have tool-specific metrics. Note creation and Focus Sessions are excluded from learning-progress activity, streaks, and statistics.
+- **Scheduling:** Manage recurring classes and upcoming events, with configurable reminders and notification support.
+- **Accounts and settings:** Register and verify an account, sign in, recover a password, manage profile and preferences, and choose light or dark appearance.
+- **General experience:** Responsive workspace layouts, public landing and legal pages, and in-app feedback.
+
+## Technical overview
+
+- **Client:** React, Vite, React Router, and Tailwind CSS
+- **API:** Node.js and Express, with authenticated routes for account and study features
+- **Persistence:** MongoDB through Mongoose for application data, including notes, notebooks, study materials, conversations, and activity records
+- **AI:** Server-side GroqCloud integration for Finnie and AI-generated study materials; provider credentials are kept on the server
+- **Document import:** Server-side text extraction for supported document formats, followed by a client preview and explicit confirmation
 - **Profile media:** Cloudinary support for profile picture uploads
-- **Deployment target:** Vercel for the frontend, with the API deployed as a serverless-compatible Express service or a separately hosted Node.js service
-
-## Data and storage notes
-
-Authentication, profile, and session data are handled through the API and MongoDB. Several study experiences, including notes, schedules, and study materials, currently use browser `localStorage` unless a feature explicitly uses an API endpoint. This means browser-local study data should be treated separately from account data when planning backups, synchronization, or deployment changes.
-
-## Typical student workflow
-
-1. Create and verify an account, then complete the profile.
-2. Add notes manually or import course documents.
-3. Organize material in notebooks and search it when needed.
-4. Generate flashcards or mock exams from the material.
-5. Use Recall Rush, Matching Type, or a Focus Session for active practice.
-6. Review dashboard and progress information to identify areas that need more study.
-7. Use the schedule and reminders to plan upcoming classes and study sessions.
-

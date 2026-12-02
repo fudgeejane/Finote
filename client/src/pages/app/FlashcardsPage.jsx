@@ -215,7 +215,7 @@ function FlashcardDecksPage() {
                         aria-modal="true"
                         aria-labelledby="delete-flashcard-title"
                         aria-describedby="delete-flashcard-description"
-                        className={`w-full max-w-sm rounded-xl border p-5 ${styles.modalBg} `}
+                        className={`w-full max-w-md rounded-xl border p-6 ${styles.modalBg} `}
                     >
                         <h2 id="delete-flashcard-title" className={styles.modalHeaderText}>
                             Delete this flashcard set?
@@ -223,7 +223,7 @@ function FlashcardDecksPage() {
                         <p id="delete-flashcard-description" className={styles.modalContentText}>
                             "{deleteItem.title}" will be permanently deleted. This action cannot be undone.
                         </p>
-                        <div className="mt-5 flex justify-end gap-2">
+                        <div className="flex justify-end gap-2">
                             <button
                                 type="button"
                                 disabled={deleting}

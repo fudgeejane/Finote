@@ -22,6 +22,12 @@ const QUESTION_TYPES = [
   "Enumeration",
   "Problem Solving",
 ];
+const MANUAL_REVIEW_TYPES = new Set(["Enumeration", "Problem Solving"]);
+
+function isAutoGradableQuestion(question) {
+  return !MANUAL_REVIEW_TYPES.has(question.type) &&
+    (Boolean(question.options?.length) || ["True or False", "Fill in the Blanks", "Identification", "Matching Type"].includes(question.type));
+}
 
 function validationError(message) {
   const error = new Error(message);
@@ -571,22 +577,33 @@ async function saveProgress(req, res) {
 
 async function saveAttempt(req, res) {
   if (!mongoose.isValidObjectId(req.params.materialId)) return res.status(400).json({ error: "Study material ID is invalid." });
-  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" }).select("_id title questions");
+  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" }).select("_id title questions sourceNotebook");
   if (!material) return res.status(404).json({ error: "Mock exam not found." });
   if (!req.body || typeof req.body.answers !== "object" || Array.isArray(req.body.answers) || typeof req.body.submissionId !== "string" || !/^[\w-]{1,100}$/.test(req.body.submissionId)) return res.status(400).json({ error: "Exam attempt is invalid." });
   if (req.body.timezone !== undefined && !validZone(req.body.timezone)) return res.status(400).json({ error: "Timezone must be a valid IANA timezone." });
   if (Object.keys(req.body).some((key) => !["answers", "submissionId", "timezone", "score"].includes(key))) return res.status(400).json({ error: "Exam attempt is invalid." });
   const normalized = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
-  const gradable = (material.questions || []).filter((q) => Boolean(q.options?.length) || ["True or False", "Fill in the Blanks", "Identification", "Matching Type"].includes(q.type));
-  const score = gradable.length ? Math.round(gradable.filter((q) => normalized(req.body.answers[q.id || q.prompt]) === normalized(q.answer)).length / gradable.length * 100) : null;
-  const attempt = { submissionId: req.body.submissionId, answers: req.body.answers, completedAt: new Date(), score };
+  const questions = material.questions || [];
+  const gradable = questions.filter(isAutoGradableQuestion);
+  const correctCount = gradable.filter((q) => normalized(req.body.answers[q.id || q.prompt]) === normalized(q.answer)).length;
+  const fullyGradable = gradable.length > 0 && gradable.length === questions.length;
+  const score = fullyGradable ? Math.round(correctCount / gradable.length * 100) : null;
+  const attempt = {
+    submissionId: req.body.submissionId,
+    answers: req.body.answers,
+    completedAt: new Date(),
+    score,
+    correctCount: fullyGradable ? correctCount : null,
+    questionCount: fullyGradable ? gradable.length : 0,
+    notebookId: material.sourceNotebook,
+  };
   const filter = { user: req.user._id, material: material._id };
   try { await StudyProgress.updateOne(filter, { $setOnInsert: { user: req.user._id, material: material._id } }, { upsert: true }); }
   catch (error) { if (error.code !== 11000) throw error; }
   const progress = await StudyProgress.findOneAndUpdate({ ...filter, "attempts.submissionId": { $ne: attempt.submissionId } }, { $push: { attempts: { $each: [attempt], $slice: -50 } } }, { new: true });
   const result = progress || await StudyProgress.findOne(filter);
   const storedAttempt = result.attempts.find((item) => item.submissionId === attempt.submissionId);
-  await recordLearningActivity({ user: req.user._id, eventId: `exam:${material._id}:${attempt.submissionId}`, type: "mock-exam-submitted", reference: material._id, title: "", score: storedAttempt?.score ?? score, occurredAt: storedAttempt?.completedAt || attempt.completedAt, timezone: req.body.timezone });
+  await recordLearningActivity({ user: req.user._id, eventId: `exam:${material._id}:${attempt.submissionId}`, type: "mock-exam-submitted", reference: material._id, notebookId: material.sourceNotebook, title: "", score: storedAttempt?.score ?? score, correctCount: storedAttempt?.correctCount ?? attempt.correctCount, questionCount: storedAttempt?.questionCount ?? attempt.questionCount, occurredAt: storedAttempt?.completedAt || attempt.completedAt, timezone: req.body.timezone });
   await createNotification({
     user: req.user._id,
     dedupeKey: `exam:${material._id}:${attempt.submissionId}`,
@@ -601,7 +618,7 @@ async function saveAttempt(req, res) {
 
 async function completeFlashcardSession(req, res) {
   if (!mongoose.isValidObjectId(req.params.materialId)) return res.status(400).json({ error: "Study material ID is invalid." });
-  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "flashcards" }).select("_id title cards");
+  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "flashcards" }).select("_id title cards sourceNotebook");
   if (!material) return res.status(404).json({ error: "Flashcard set not found." });
   const { sessionId, indices, ratings, timezone } = req.body || {};
   if (timezone !== undefined && !validZone(timezone)) return res.status(400).json({ error: "Timezone must be a valid IANA timezone." });
@@ -614,14 +631,16 @@ async function completeFlashcardSession(req, res) {
   const reviewAgain = indices.length - gotIt;
   const completedAt = new Date();
   const filter = { user: req.user._id, material: material._id };
-  const session = { sessionId, completedAt, cardsReviewed: indices.length, gotIt, reviewAgain };
+  const cardResults = indices.map((cardIndex) => ({ cardIndex, rating: ratings[cardIndex] }));
+  const session = { sessionId, completedAt, cardsReviewed: indices.length, gotIt, reviewAgain, cardResults, notebookId: material.sourceNotebook };
   try { await StudyProgress.updateOne(filter, { $setOnInsert: { user: req.user._id, material: material._id } }, { upsert: true }); }
   catch (error) { if (error.code !== 11000) throw error; }
   await StudyProgress.updateOne({ ...filter, "flashcardSessions.sessionId": { $ne: sessionId } }, { $push: { flashcardSessions: { $each: [session], $slice: -500 } } });
   const stored = await StudyProgress.findOne(filter).lean();
   const prior = (stored.flashcardSessions || []).find((item) => item.sessionId === sessionId);
-  if (prior.cardsReviewed !== indices.length || prior.gotIt !== gotIt || prior.reviewAgain !== reviewAgain) return res.status(409).json({ error: "Session ID was already used for a different completed round." });
-  await recordLearningActivity({ user: req.user._id, eventId: `flashcards:${material._id}:${sessionId}`, type: "flashcards-completed", reference: material._id, title: material.title, session: sessionId, cardsReviewed: indices.length, gotIt, reviewAgain, occurredAt: prior.completedAt, timezone });
+  if (prior.cardsReviewed !== indices.length || prior.gotIt !== gotIt || prior.reviewAgain !== reviewAgain ||
+      (prior.cardResults && JSON.stringify(prior.cardResults) !== JSON.stringify(cardResults))) return res.status(409).json({ error: "Session ID was already used for a different completed round." });
+  await recordLearningActivity({ user: req.user._id, eventId: `flashcards:${material._id}:${sessionId}`, type: "flashcards-completed", reference: material._id, notebookId: material.sourceNotebook, title: material.title, session: sessionId, cardsReviewed: indices.length, gotIt, reviewAgain, cardResults, occurredAt: prior.completedAt, timezone });
   return res.status(201).json({ session: prior });
 }
 
@@ -830,7 +849,7 @@ async function saveNotebookMatchingAttempt(req, res) {
   const body = req.body;
   if (
     !body ||
-    Object.keys(body).some((key) => !["attemptId", "noteId", "elapsedSeconds", "attempts", "pairs"].includes(key)) ||
+    Object.keys(body).some((key) => !["attemptId", "noteId", "elapsedSeconds", "attempts", "pairs", "missedTerms"].includes(key)) ||
     typeof body.attemptId !== "string" ||
     !/^[\w-]{1,100}$/.test(body.attemptId) ||
     typeof body.noteId !== "string" ||
@@ -857,7 +876,13 @@ async function saveNotebookMatchingAttempt(req, res) {
       typeof pair.definition !== "string" ||
       !pair.definition.trim() ||
       pair.definition.length > 5000
-    )
+    ) ||
+    (body.missedTerms !== undefined && (
+      !Array.isArray(body.missedTerms) ||
+      body.missedTerms.length > 1000 ||
+      body.missedTerms.some((term) => typeof term !== "string" || !term.trim() || term.length > 5000) ||
+      new Set(body.missedTerms.map((term) => term.trim().toLocaleLowerCase())).size !== body.missedTerms.length
+    ))
   ) {
     return res.status(400).json({ error: "Completed Matching Type attempt is invalid." });
   }
@@ -871,6 +896,7 @@ async function saveNotebookMatchingAttempt(req, res) {
     attemptId: body.attemptId,
     noteId: String(note._id),
     noteTitle: note.title || "Untitled note",
+    notebookId: String(notebook._id),
     completedAt: new Date(),
     elapsedSeconds: body.elapsedSeconds,
     attempts: body.attempts,
@@ -879,6 +905,7 @@ async function saveNotebookMatchingAttempt(req, res) {
       term: term.trim(),
       definition: definition.trim(),
     })),
+    ...(body.missedTerms !== undefined ? { missedTerms: body.missedTerms.map((term) => term.trim()) } : {}),
     totalPairs: body.pairs.length,
     accuracy: Math.round((body.pairs.length / body.attempts) * 100),
   };
@@ -917,13 +944,13 @@ async function saveMatchingTypeAttempt(req, res) {
     _id: req.params.materialId,
     user: req.user._id,
     type: "flashcards",
-  }).select("_id cards");
+  }).select("_id cards sourceNotebook");
   if (!material) return res.status(404).json({ error: "Flashcard set not found." });
 
   const body = req.body;
   if (
     !body ||
-    Object.keys(body).some((key) => !["attemptId", "elapsedSeconds", "attempts", "pairs"].includes(key)) ||
+    Object.keys(body).some((key) => !["attemptId", "elapsedSeconds", "attempts", "pairs", "missedTerms"].includes(key)) ||
     typeof body.attemptId !== "string" ||
     !/^[\w-]{1,100}$/.test(body.attemptId) ||
     !Number.isInteger(body.elapsedSeconds) ||
@@ -951,12 +978,19 @@ async function saveMatchingTypeAttempt(req, res) {
       !pair.definition.trim() ||
       pair.definition.length > 5000
     ) ||
-    new Set(body.pairs.map((pair) => pair.cardIndex)).size !== body.pairs.length
+    new Set(body.pairs.map((pair) => pair.cardIndex)).size !== body.pairs.length ||
+    (body.missedTerms !== undefined && (
+      !Array.isArray(body.missedTerms) ||
+      body.missedTerms.length > 100 ||
+      body.missedTerms.some((term) => typeof term !== "string" || !term.trim() || term.length > 5000) ||
+      new Set(body.missedTerms.map((term) => term.trim().toLocaleLowerCase())).size !== body.missedTerms.length
+    ))
   ) {
     return res.status(400).json({ error: "Completed Matching Type attempt is invalid." });
   }
   const attempt = {
     attemptId: body.attemptId,
+    notebookId: String(material.sourceNotebook),
     completedAt: new Date(),
     elapsedSeconds: body.elapsedSeconds,
     attempts: body.attempts,
@@ -965,6 +999,7 @@ async function saveMatchingTypeAttempt(req, res) {
       term: pair.term.trim(),
       definition: pair.definition.trim(),
     })),
+    ...(body.missedTerms !== undefined ? { missedTerms: body.missedTerms.map((term) => term.trim()) } : {}),
     totalPairs: body.pairs.length,
     accuracy: Math.round((body.pairs.length / body.attempts) * 100),
   };
@@ -1138,7 +1173,7 @@ async function saveRecallRushAttempt(req, res) {
     _id: req.params.materialId,
     user: req.user._id,
     type: "flashcards",
-  }).select("_id title cards");
+  }).select("_id title cards sourceNotebook");
   if (!material) return res.status(404).json({ error: "Flashcard set not found." });
   const body = req.body;
   const statuses = ["completed", "out-of-lives", "time-up", "abandoned"];
@@ -1241,6 +1276,7 @@ async function saveRecallRushAttempt(req, res) {
   }
   const attempt = {
     sessionId: body.sessionId,
+    notebookId: material.sourceNotebook,
     completedAt: new Date(),
     score: correctCount,
     correctCount,
@@ -1250,6 +1286,7 @@ async function saveRecallRushAttempt(req, res) {
     timeUsedSeconds: body.timeUsedSeconds,
     remainingLives: body.remainingLives,
     status: body.status,
+    timedOut: body.status === "time-up",
     answers,
   };
   try {
@@ -1281,7 +1318,7 @@ async function createMissedFlashcards(req, res) {
   const exam = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" });
   if (!exam) return res.status(404).json({ error: "Mock exam not found." });
   const answers = req.body?.answers || {};
-  const missed = exam.questions.filter((q) => (Boolean(q.options) || ["True or False", "Fill in the Blanks", "Identification", "Matching Type"].includes(q.type)) && String(answers[q.id || q.prompt] || "").trim().replace(/\s+/g, " ").toLowerCase() !== q.answer.trim().replace(/\s+/g, " ").toLowerCase());
+  const missed = exam.questions.filter((q) => isAutoGradableQuestion(q) && String(answers[q.id || q.prompt] || "").trim().replace(/\s+/g, " ").toLowerCase() !== q.answer.trim().replace(/\s+/g, " ").toLowerCase());
   if (!missed.length) return res.status(400).json({ error: "There are no missed automatically gradable questions to turn into flashcards." });
   const existingTitles = await StudyMaterial.distinct("title", { user: req.user._id, type: "flashcards" });
   const material = await StudyMaterial.create({ user: req.user._id, type: "flashcards", title: uniqueName(`${exam.title} missed questions`, existingTitles, MAX_TITLE_LENGTH), sourceNotebook: exam.sourceNotebook, sourceNotes: exam.sourceNotes, cards: missed.map((q) => ({ question: q.prompt, answer: q.answer })) });

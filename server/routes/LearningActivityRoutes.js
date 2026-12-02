@@ -1,9 +1,11 @@
 const express = require("express");
 const RequireAuth = require("../middlewares/RequireAuth");
-const { record, recordFocusSession, summary } = require("../controllers/LearningActivityController");
+const { record, recordFocusSession, summary, progress, insights } = require("../controllers/LearningActivityController");
 const router = express.Router();
 router.use(RequireAuth);
+router.get("/progress", progress);
 router.get("/", summary);
+router.post("/insights", insights);
 router.post("/", record);
 router.post("/focus-session-completed", recordFocusSession);
 router.post("/pomodoro-completed", recordFocusSession);

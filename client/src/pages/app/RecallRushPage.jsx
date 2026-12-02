@@ -5,6 +5,7 @@ import Styling from "../../components/theme/Styling";
 import RecallRushHistory from "../../components/utils/recall-rush/RecallRushHistory";
 import RecallRushNotebookNotes from "../../components/utils/recall-rush/RecallRushNotebookNotes";
 import RecallRushNoteWorkspace from "../../components/utils/recall-rush/RecallRushNoteWorkspace";
+import StudyToolLoadingSkeleton from "../../components/utils/study-tools/StudyToolLoadingSkeleton";
 import { formatEditedDate } from "../../features/focus-session/utils/focusSessionUtils";
 import {
     buildRecallRushNotebooks,
@@ -134,9 +135,7 @@ export default function RecallRushPage() {
             </header>
 
             {loading && !selectedNoteId && notes.length === 0 && (
-                <p role="status" className={styles.secondaryText}>
-                    Loading Recall Rush...
-                </p>
+                <StudyToolLoadingSkeleton styles={styles} tool="Recall Rush" view="notebooks" />
             )}
             {loadError && !selectedNoteId && (
                 <div className={`rounded-2xl border p-6 ${styles.border} ${styles.secondaryBg}`}>
@@ -151,28 +150,7 @@ export default function RecallRushPage() {
             )}
 
             {selectedNoteId && !note && loading && (
-                <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(320px,0.48fr)_minmax(0,1fr)]">
-                    <aside className={`space-y-4 rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
-                        <button
-                            type="button"
-                            onClick={() => setSearchParams({ notebookId: selectedNotebookId })}
-                            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${styles.buttonFrost}`}
-                        >
-                            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                            Back
-                        </button>
-                        <p role="status" className={styles.secondaryText}>
-                            Loading note details and controls…
-                        </p>
-                    </aside>
-                    <main
-                        role="status"
-                        aria-label="Loading Recall Rush workspace"
-                        className={`flex min-h-80 items-center justify-center rounded-2xl border p-6 text-center ${styles.border} ${styles.secondaryBg}`}
-                    >
-                        <p className={styles.secondaryText}>Preparing the Recall Rush workspace…</p>
-                    </main>
-                </div>
+                <StudyToolLoadingSkeleton styles={styles} tool="Recall Rush" view="workspace" />
             )}
 
             {selectedNoteId && loadError && !loading && (

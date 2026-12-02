@@ -363,6 +363,6 @@ export default function Styling() {
     modalBg: darkMode ? 'bg-[#1C1C1C] border-[#262626]' : 'bg-[#F7F7F7] border-[#E0E0E0]',
     modalHeaderText: `${primaryText} text-xl sm:text-2xl font-bold font-serif`,
     modalSubheadText: `${secondaryText} text-sm mt-1.5`,
-    modalContentText: `${primaryText} my-6 `,
+    modalContentText: `${primaryText} mt-4 mb-10`,
   };
 }

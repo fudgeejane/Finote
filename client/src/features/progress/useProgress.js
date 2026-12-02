@@ -1,4 +1,9 @@
-import useLearningActivitySummary from "../../hooks/useLearningActivitySummary";
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../../auth/AuthContext";
+import { filterByNotebook } from "./progressSelectors";
+
+const EMPTY_COUNTS = { flashcards: 0, mockExams: 0, recallRush: 0, matchingType: 0 };
+const EMPTY_SCORES = { flashcards: null, mockExams: null, recallRush: null, matchingType: null };
 
 export function toDate(value) {
     return /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -14,22 +19,229 @@ export function dateTimeLabel(value) {
     return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
-export function useProgress() {
-    const { summary, status, error, retry } = useLearningActivitySummary();
-    if (status !== "success") {
-        return { status, error, retry };
-    }
+function dateKeyInZone(zone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: zone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).formatToParts(new Date()).reduce((values, part) => ({ ...values, [part.type]: part.value }), {});
+    return `${parts.year}-${parts.month}-${parts.day}`;
+}
 
-    const exams = summary.exams;
-    const flashcards = summary.flashcards;
-    const trend = exams.trend || [];
-    const feed = summary.recentActivity || [];
-    const activeDays = summary.days.filter((day) => day.active).length;
-    const trendSummary = trend.length < 2
-        ? "At least two scored submissions are needed to describe a trend."
-        : trend.at(-1).score === trend[0].score
-            ? `Scores are unchanged across ${trend.length} scored submissions.`
-            : `Scores ${trend.at(-1).score > trend[0].score ? "rose" : "fell"} from ${trend[0].score}% to ${trend.at(-1).score}% across ${trend.length} scored submissions.`;
+function toMetric(metric) {
+    return {
+        value: metric?.value ?? null,
+        numerator: metric?.numerator ?? 0,
+        denominator: metric?.denominator ?? 0,
+    };
+}
 
-    return { activeDays, exams, feed, flashcards, summary, trend, trendSummary, status, error, retry };
+function toPageSummary(progress, notebookId) {
+    const trendByDate = new Map(progress.trend.map((day) => [day.date, day]));
+    const activityByDay = progress.heatmapDays.map((day) => {
+        const trend = trendByDate.get(day.date);
+        return {
+            date: day.date,
+            total: day.count,
+            counts: day.counts || EMPTY_COUNTS,
+            averagePerformance: null,
+            performanceAttempts: 0,
+            performance: trend?.scores || EMPTY_SCORES,
+        };
+    });
+    const history = filterByNotebook(progress.history.items, notebookId).map((item) => ({
+        ...item,
+        type: item.tool,
+        detail: item.awaitingReview
+            ? "Awaiting review"
+            : item.score == null
+                ? item.status.charAt(0).toUpperCase() + item.status.slice(1)
+                : `${item.score}%`,
+    }));
+    const tools = progress.toolMetrics;
+    const notebookList = filterByNotebook(progress.notebooks, notebookId);
+    const selectedDays = progress.trend.map((day) => ({
+        ...day,
+        total: Object.values(day.counts).reduce((total, count) => total + count, 0),
+    }));
+    const mostActiveDay = selectedDays.reduce((best, day) => !best || day.total > best.total ? day : best, null);
+    const bestPerformanceDay = progress.trend.reduce((best, day) => {
+        if (progress.tool === "all") return best;
+        const value = day.scores[progress.tool];
+        if (!Number.isFinite(value)) return best;
+        return value != null && (!best || value > best.value) ? { date: day.date, value } : best;
+    }, null);
+
+    return {
+        subject: progress.subject,
+        range: progress.range,
+        tool: progress.tool,
+        includeFailed: progress.includeFailed,
+        timezone: progress.timezone,
+        streak: progress.currentStreak,
+        longestStreak: progress.longestStreak,
+        activeDays: selectedDays.length,
+        totalActivities: progress.completedCount,
+        lastStudiedAt: progress.subject.lastStudiedAt,
+        todayActivityCount: activityByDay.find((day) => day.date === dateKeyInZone(progress.timezone))?.total || 0,
+        sessionsThisWeek: progress.sessionsThisWeek,
+        studyMinutesThisWeek: progress.studyMinutesThisWeek,
+        overallAccuracy: progress.overallAccuracy,
+        passThreshold: progress.passThreshold,
+        mostActiveDay,
+        bestPerformanceDay,
+        notebooks: notebookList,
+        tools: {
+            flashcards: {
+                ...tools.flashcards,
+                gotItRate: toMetric(tools.flashcards.gotItRate),
+                recent: [],
+            },
+            mockExams: {
+                ...tools.mockExams,
+                average: toMetric(tools.mockExams.average),
+                recent: [],
+            },
+            recallRush: {
+                ...tools.recallRush,
+                averageAccuracy: toMetric(tools.recallRush.averageAccuracy),
+                passRate: toMetric(tools.recallRush.passRate),
+                recent: [],
+            },
+            matchingType: {
+                ...tools.matchingType,
+                averageAccuracy: toMetric(tools.matchingType.averageAccuracy),
+                recent: [],
+            },
+        },
+        days: activityByDay.filter((day) => day.date >= progress.week.start && day.date <= progress.week.end).map((day) => ({
+            ...day,
+            weekday: new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" })
+                .format(new Date(`${day.date}T12:00:00Z`)),
+            active: day.total > 0,
+        })),
+        activityByDay,
+        trend: progress.trend,
+        weekdayCounts: progress.weekdayCounts,
+        recentActivity: history,
+        history: progress.history,
+        heatmapDays: progress.heatmapDays,
+        week: progress.week,
+        insights: progress.insights,
+    };
+}
+
+export function useProgress({
+    notebookId = "all",
+    year,
+    range = "30d",
+    tool = "all",
+    includeFailedRuns = true,
+    historyCursor = "",
+} = {}) {
+    const { apiRequest, user } = useAuth();
+    const [revision, setRevision] = useState(0);
+    const [result, setResult] = useState({ key: "", summary: null, notebooks: [], status: "loading", error: "" });
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const requestKey = JSON.stringify([user?.id || "", notebookId, year, range, tool, includeFailedRuns, historyCursor, timezone, revision]);
+
+    const retry = useCallback(() => {
+        setRevision((value) => value + 1);
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        const params = new URLSearchParams({
+            notebookId,
+            year: String(year),
+            range,
+            tool,
+            includeFailed: String(includeFailedRuns),
+            historyLimit: "50",
+            timezone,
+        });
+        if (historyCursor) params.set("historyCursor", historyCursor);
+        Promise.all([
+            apiRequest("/notebooks"),
+            apiRequest(`/learning-activity/progress?${params.toString()}`),
+        ]).then(([notebookResponse, progress]) => {
+            if (!active) return;
+            setResult({
+                key: requestKey,
+                summary: toPageSummary(progress, notebookId),
+                notebooks: notebookResponse.notebooks || [],
+                status: "success",
+                error: "",
+            });
+        }).catch((requestError) => {
+            if (!active) return;
+            setResult({
+                key: requestKey,
+                summary: null,
+                notebooks: [],
+                status: "error",
+                error: requestError.message || "Could not load learning progress.",
+            });
+        });
+        return () => { active = false; };
+    }, [apiRequest, historyCursor, includeFailedRuns, notebookId, range, requestKey, timezone, tool, year]);
+
+    const isCurrent = result.key === requestKey;
+    return {
+        summary: isCurrent ? result.summary : null,
+        notebooks: isCurrent ? result.notebooks : [],
+        status: isCurrent ? result.status : "loading",
+        error: isCurrent ? result.error : "",
+        retry,
+    };
+}
+
+export function useProgressInsights(enabled, notebookId = "all") {
+    const { apiRequest, user } = useAuth();
+    const [revision, setRevision] = useState(0);
+    const [result, setResult] = useState({ key: "", insights: null, status: "idle", error: "" });
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const requestKey = JSON.stringify([user?.id || "", notebookId, timezone, revision]);
+
+    const retry = useCallback(() => {
+        setRevision((value) => value + 1);
+    }, []);
+
+    useEffect(() => {
+        if (!enabled) return undefined;
+        let active = true;
+        apiRequest("/learning-activity/insights", {
+            method: "POST",
+            body: JSON.stringify({ timezone, notebookId }),
+        }).then((response) => {
+            if (!active) return;
+            setResult({
+                key: requestKey,
+                insights: response.insights || null,
+                status: response.insights?.notebooks?.length ? "success" : "empty",
+                error: "",
+            });
+        }).catch((requestError) => {
+            if (!active) return;
+            setResult({
+                key: requestKey,
+                insights: null,
+                status: "error",
+                error: requestError.message || "AI learning insights are unavailable.",
+            });
+        });
+        return () => { active = false; };
+    }, [apiRequest, enabled, notebookId, requestKey, timezone]);
+
+    const isCurrent = result.key === requestKey;
+    const recommendationsByNotebook = Object.fromEntries(
+        (isCurrent ? result.insights?.notebooks || [] : []).map((item) => [item.notebookId, item.recommendations])
+    );
+    return {
+        recommendationsByNotebook,
+        status: !enabled ? "idle" : isCurrent ? result.status : "loading",
+        error: isCurrent ? result.error : "",
+        retry,
+    };
 }

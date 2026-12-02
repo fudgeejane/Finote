@@ -39,52 +39,85 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    database:
-      mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+  const databaseConnected = mongoose.connection.readyState === 1;
+  res.status(databaseConnected ? 200 : 503).json({
+    status: databaseConnected ? "ok" : "unavailable",
+    database: databaseConnected ? "connected" : "disconnected",
     aiGeneration: process.env.GROQ_API_KEY?.trim()
       ? "configured"
       : "not configured",
   });
 });
 
+app.use("/api", (req, res, next) => {
+  const requestPath = req.originalUrl.split("?")[0].replace(/\/+$/, "");
+  if (requestPath === "/api/auth/refresh" || mongoose.connection.readyState === 1) {
+    return next();
+  }
+  return res.status(503).json({ error: "Database is temporarily unavailable. Please try again." });
+});
+
 const port = process.env.PORT || 5000;
 
-async function startServer() {
+const DATABASE_RETRY_DELAY_MS = 5000;
+let reconnectTimer;
+let connectionAttemptInProgress = false;
+let backgroundWorkersStarted = false;
+
+function scheduleDatabaseReconnect() {
+  if (reconnectTimer || mongoose.connection.readyState === 1) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    void connectToDatabase();
+  }, DATABASE_RETRY_DELAY_MS);
+}
+
+async function connectToDatabase() {
+  if (connectionAttemptInProgress || mongoose.connection.readyState === 1) return;
+  connectionAttemptInProgress = true;
   try {
-    const requiredEnvironmentVariables = [
-      "MONGODB_URI",
-      "CODE_PEPPER",
-      "JWT_ACCESS_SECRET",
-      "EMAIL_USER",
-      "EMAIL_PASS",
-    ];
-    const missingEnvironmentVariables = requiredEnvironmentVariables.filter(
-      (name) => !process.env[name]?.trim()
-    );
-
-    if (missingEnvironmentVariables.length > 0) {
-      throw new Error(
-        `Missing required server/.env values: ${missingEnvironmentVariables.join(", ")}`
-      );
-    }
-
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     console.log("MongoDB connected");
-    startScheduleReminderWorker();
-    startNotificationEmailWorker();
-
-    app.listen(port, () => {
-      console.log(`API running at http://localhost:${port}`);
-    });
-
+    if (!backgroundWorkersStarted) {
+      startScheduleReminderWorker();
+      startNotificationEmailWorker();
+      backgroundWorkersStarted = true;
+    }
   } catch (error) {
-
-    console.error("Server startup failed:", error.message);
-    process.exit(1);
-
+    console.error("MongoDB connection unavailable; retrying shortly:", error.message);
+    scheduleDatabaseReconnect();
+  } finally {
+    connectionAttemptInProgress = false;
   }
+}
+
+mongoose.connection.on("disconnected", () => {
+  console.error("MongoDB disconnected; API requests will be unavailable until it reconnects.");
+  scheduleDatabaseReconnect();
+});
+
+function startServer() {
+  const requiredEnvironmentVariables = [
+    "MONGODB_URI",
+    "CODE_PEPPER",
+    "JWT_ACCESS_SECRET",
+    "EMAIL_USER",
+    "EMAIL_PASS",
+  ];
+  const missingEnvironmentVariables = requiredEnvironmentVariables.filter(
+    (name) => !process.env[name]?.trim()
+  );
+
+  if (missingEnvironmentVariables.length > 0) {
+    throw new Error(
+      `Missing required server/.env values: ${missingEnvironmentVariables.join(", ")}`
+    );
+  }
+
+  app.listen(port, () => {
+    console.log(`API running at http://localhost:${port}`);
+  });
+  void connectToDatabase();
 }
 
 app.use("/api/auth", AuthRoutes);
@@ -109,4 +142,9 @@ app.use((error, req, res, next) => {
   return next(error);
 });
 
-startServer();
+try {
+  startServer();
+} catch (error) {
+  console.error("Server startup failed:", error.message);
+  process.exit(1);
+}

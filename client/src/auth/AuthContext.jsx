@@ -49,6 +49,7 @@ async function request(path, options = {}) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
+  const [sessionErrorCode, setSessionErrorCode] = useState(null);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const accessTokenRef = useRef("");
   const refreshSession = useMemo(
@@ -65,6 +66,7 @@ export function AuthProvider({ children }) {
   const clearAuthentication = useCallback(() => {
     updateAccessToken("");
     setUser(null);
+    setSessionErrorCode(null);
     setStatus("ready");
   }, [updateAccessToken]);
 
@@ -72,6 +74,7 @@ export function AuthProvider({ children }) {
     updateAccessToken(session.accessToken);
     const profile = await request("/users/me", { headers: { authorization: `Bearer ${session.accessToken}` } });
     setUser(profile.user);
+    setSessionErrorCode(null);
     setStatus("ready");
     return profile.user;
   }, [updateAccessToken]);
@@ -104,6 +107,7 @@ export function AuthProvider({ children }) {
     let active = true;
     const restoreSession = async () => {
       setStatus("loading");
+      setSessionErrorCode(null);
       try {
         const session = await refreshSession();
         if (!session.accessToken) {
@@ -115,12 +119,16 @@ export function AuthProvider({ children }) {
         if (active) {
           updateAccessToken(session.accessToken);
           setUser(profile.user);
+          setSessionErrorCode(null);
           setStatus("ready");
         }
       } catch (error) {
         if (!active) return;
         if (isConfirmedAuthenticationFailure(error)) clearAuthentication();
-        else setStatus("error");
+        else {
+          setSessionErrorCode(Number.isInteger(error?.status) ? error.status : 503);
+          setStatus("error");
+        }
       }
     };
     restoreSession();
@@ -135,8 +143,9 @@ export function AuthProvider({ children }) {
     signOut,
     apiRequest,
     setUser,
+    sessionErrorCode,
     retrySessionCheck,
-  }), [user, status, signIn, signOut, apiRequest, retrySessionCheck]);
+  }), [user, status, signIn, signOut, apiRequest, sessionErrorCode, retrySessionCheck]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

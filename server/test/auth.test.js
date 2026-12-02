@@ -177,6 +177,25 @@ test("registration, verification, login, refresh, and logout persist correctly",
   assert.equal(session.revokeReason, "logout");
 });
 
+test("refresh returns a retryable service error without clearing the cookie when MongoDB is disconnected", async () => {
+  const cookieName = process.env.COOKIE_NAME || "finote_refresh";
+  const readyState = mongoose.connection.readyState;
+  mongoose.connection.readyState = 0;
+  try {
+    const response = await call(
+      AuthController.refresh,
+      {},
+      { cookies: { [cookieName]: "existing-refresh-cookie" } }
+    );
+    assert.equal(response.statusCode, 503);
+    assert.match(response.body.error, /temporarily unavailable/i);
+    assert.deepEqual(response.clearedCookies, []);
+    assert.deepEqual(response.cookies, {});
+  } finally {
+    mongoose.connection.readyState = readyState;
+  }
+});
+
 test("login sends users with required contact details but unfinished setup to profile setup", async () => {
   const password = "Test-password-123";
   await User.create({

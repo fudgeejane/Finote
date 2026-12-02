@@ -43,7 +43,7 @@ const states = {
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-sky-500 focus-visible:ring-offset-transparent";
 
-export default function StatusPage({ type = "error", title, description, action, onAction }) {
+export default function StatusPage({ type = "error", code, title, description, action, onAction }) {
   const styles = Styling();
   const navigate = useNavigate();
 
@@ -68,7 +68,7 @@ export default function StatusPage({ type = "error", title, description, action,
 
         {/* Status code */}
        <h1 className={`text-[48px] sm:text-[64px] md:text-[80px] lg:text-[96px] ${styles.primaryText} font-mono font-semibold tracking-wider`}>
-          {state.code}
+          {code ?? state.code}
        </h1>
 
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">

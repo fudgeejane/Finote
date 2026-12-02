@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, useParams, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
+import { waitForMinimumStudyToolLoading } from "../study-tools/loadingUtils";
 
 function mergeAttemptHistory(attempts, legacyAttempts) {
     return [
@@ -65,6 +66,7 @@ export function useRecallRush() {
     useEffect(() => {
         let mounted = true;
         const load = async () => {
+            const loadingStartedAt = Date.now();
             setLoading(true);
             setLoadError("");
             setNote(null);
@@ -107,6 +109,7 @@ export function useRecallRush() {
                     toast.error(error.message);
                 }
             } finally {
+                await waitForMinimumStudyToolLoading(loadingStartedAt);
                 if (mounted) setLoading(false);
             }
         };

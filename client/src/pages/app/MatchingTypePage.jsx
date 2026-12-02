@@ -9,9 +9,11 @@ import MatchingNotebookNotes from "../../components/utils/matching-type/Matching
 import MatchingNotebookPanel from "../../components/utils/matching-type/MatchingNotebookPanel";
 import MatchingRoundBoard from "../../components/utils/matching-type/MatchingRoundBoard";
 import NotebookNotePicker from "../../components/utils/study-tools/NotebookNotePicker";
+import StudyToolLoadingSkeleton from "../../components/utils/study-tools/StudyToolLoadingSkeleton";
 import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
 import { sortNotebooksNewestFirst } from "../../features/dashboard/dashboardHelpers";
+import { waitForMinimumStudyToolLoading } from "../../features/study-tools/loadingUtils";
 import {
     createAttemptId,
     createPlayableRound,
@@ -45,6 +47,7 @@ export default function MatchingTypePage() {
     const [round, setRound] = useState(null);
     const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
     const [matchedPairs, setMatchedPairs] = useState(() => new Set());
+    const [wrongTermIndices, setWrongTermIndices] = useState(() => new Set());
     const [selectedTerm, setSelectedTerm] = useState(null);
     const [selectedDefinition, setSelectedDefinition] = useState(null);
     const [wrongPair, setWrongPair] = useState(null);
@@ -72,6 +75,7 @@ export default function MatchingTypePage() {
         setRound(null);
         setCurrentSectionIndex(0);
         setMatchedPairs(new Set());
+        setWrongTermIndices(new Set());
         setSelectedTerm(null);
         setSelectedDefinition(null);
         setWrongPair(null);
@@ -172,6 +176,7 @@ export default function MatchingTypePage() {
         let mounted = true;
         const runId = ++generationRunRef.current;
         const load = async () => {
+            const loadingStartedAt = Date.now();
             setLoading(true);
             setError("");
             setNotebook(null);
@@ -197,6 +202,8 @@ export default function MatchingTypePage() {
                     setNotebook(notebookResponse.notebook);
                     setNotes(savedNotes);
                     setHistory(historyResponse.attempts || []);
+                    await waitForMinimumStudyToolLoading(loadingStartedAt);
+                    if (!mounted || generationRunRef.current !== runId) return;
                     setLoading(false);
                     if (noteId) {
                         const selectedNote = savedNotes.find((note) => note.id === noteId);
@@ -219,6 +226,7 @@ export default function MatchingTypePage() {
                     toast.error(loadError.message);
                 }
             } finally {
+                await waitForMinimumStudyToolLoading(loadingStartedAt);
                 if (mounted && generationRunRef.current === runId) setLoading(false);
             }
         };
@@ -323,6 +331,9 @@ export default function MatchingTypePage() {
                         attempts: completedAttempt.attempts,
                         noteId,
                         pairs: completedPairs,
+                        missedTerms: pairs
+                            .filter((pair) => completedAttempt.wrongTermIndices.includes(pair.cardIndex))
+                            .map((pair) => pair.term),
                     }),
                 }
             );
@@ -380,6 +391,7 @@ export default function MatchingTypePage() {
                 const completedAttempt = {
                     attemptId,
                     cardIndices: completedCardIndices,
+                    wrongTermIndices: [...wrongTermIndices],
                     elapsedSeconds: Math.max(0, Math.floor((checkedAt - startedAt) / 1000)),
                     attempts: updatedAttempts,
                 };
@@ -388,6 +400,7 @@ export default function MatchingTypePage() {
             }
             return;
         }
+        setWrongTermIndices((current) => new Set([...current, termIndex]));
         setWrongPair({ termIndex, definitionIndex });
         wrongTimerRef.current = window.setTimeout(() => {
             setWrongPair(null);
@@ -431,7 +444,13 @@ export default function MatchingTypePage() {
                 </p>
             </header>
 
-            {loading && <p role="status" className={styles.secondaryText}>Loading notebooks...</p>}
+            {loading && (
+                <StudyToolLoadingSkeleton
+                    styles={styles}
+                    tool="Matching Type"
+                    view={notebookId ? (noteId ? "workspace" : "notes") : "notebooks"}
+                />
+            )}
             {error && (
                 <button
                     type="button"

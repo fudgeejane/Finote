@@ -398,6 +398,9 @@ test("stores Recall Rush attempts with server-graded answers and owner-scoped hi
   assert.equal(saved.body.attempt.incorrectCount, 0);
   assert.equal(saved.body.attempt.accuracy, 100);
   assert.equal(saved.body.attempt.answers[1].correctAnswer, "cells");
+  assert.equal(saved.body.attempt.notebookId, String(notebook._id));
+  const savedRecallProgress = await StudyProgress.findOne({ user: firstUser._id, material: deck._id }).lean();
+  assert.equal(String(savedRecallProgress.recallRushAttempts[0].notebookId), String(notebook._id));
 
   const perDeck = await request(`/api/study-materials/${deck.id}/recall-rush-attempts`, firstToken);
   const ownerHistory = await request("/api/study-materials/recall-rush/history", firstToken);
@@ -474,6 +477,9 @@ test("stores completed Matching Type attempts in owner-scoped deck and global hi
   assert.equal(saved.body.attempt.totalPairs, 2);
   assert.equal(saved.body.attempt.accuracy, 67);
   assert.equal(saved.body.attempt.attempts, 3);
+  assert.equal(saved.body.attempt.notebookId, String(notebook._id));
+  const savedMatchingProgress = await StudyProgress.findOne({ user: firstUser._id, material: deck._id }).lean();
+  assert.equal(String(savedMatchingProgress.matchingAttempts[0].notebookId), String(notebook._id));
 
   const repeated = await request(`/api/study-materials/${deck.id}/matching-type-attempts`, firstToken, {
     method: "POST",
@@ -520,6 +526,9 @@ test("stores notebook Matching Type attempts and scopes history to the notebook 
   assert.equal(saved.body.attempt.noteId, String(firstNote._id));
   assert.equal(saved.body.attempt.noteTitle, firstNote.title);
   assert.equal(saved.body.attempt.accuracy, 50);
+  assert.equal(saved.body.attempt.notebookId, String(notebook._id));
+  const notebookProgress = await NotebookMatchingProgress.findOne({ user: firstUser._id, notebook: notebook._id }).lean();
+  assert.equal(notebookProgress.attempts[0].notebookId, String(notebook._id));
 
   const globalHistory = await request("/api/study-materials/matching-type/history", firstToken);
   const notebookHistory = await request(

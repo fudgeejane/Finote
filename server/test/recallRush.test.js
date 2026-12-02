@@ -304,6 +304,9 @@ test("grades and saves note-based attempts on the server, then retries missed qu
   assert.equal(saved.body.attempt.totalQuestions, 2);
   assert.equal(saved.body.attempt.accuracy, 50);
   assert.equal(saved.body.attempt.answers[0].submittedAnswer, "A private network");
+  assert.equal(saved.body.attempt.notebookId, String(notebook._id));
+  const savedProgress = await RecallRushProgress.findOne({ user: firstUser._id, note: firstNote._id }).lean();
+  assert.equal(savedProgress.attempts[0].notebookId, String(notebook._id));
 
   const retry = await request(`/api/recall-rush/notes/${firstNote._id}/sessions`, firstToken, {
     method: "POST",

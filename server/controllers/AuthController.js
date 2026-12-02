@@ -12,8 +12,24 @@ const {
 const { getProfileCompletionPercentage } = require("../services/ProfileCompletion");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const Session = require("../models/Session");
 const { createNotification } = require("../services/NotificationService");
+
+const DATABASE_UNAVAILABLE_ERROR_NAMES = new Set([
+  "MongooseServerSelectionError",
+  "MongoServerSelectionError",
+  "MongoNetworkError",
+  "MongoNetworkTimeoutError",
+  "MongoNotConnectedError",
+  "MongoTopologyClosedError",
+  "MongoPoolClearedError",
+]);
+
+function isDatabaseUnavailable(error) {
+  return mongoose.connection.readyState !== 1 ||
+    DATABASE_UNAVAILABLE_ERROR_NAMES.has(error?.name);
+}
 
 function getRefreshCookieName() {
   return process.env.COOKIE_NAME || "finote_refresh";
@@ -308,6 +324,10 @@ async function refresh(req, res) {
     return res.status(204).end();
   }
 
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: "Session service is temporarily unavailable. Please try again." });
+  }
+
   try {
     const refreshTokenHash = hashRefreshToken(refreshToken);
     const session = await Session.findOne({ refreshTokenHash });
@@ -409,6 +429,10 @@ async function refresh(req, res) {
       user: publicUser(user),
     });
   } catch (error) {
+    if (isDatabaseUnavailable(error)) {
+      console.error("Token refresh unavailable because the database is disconnected:", error.message);
+      return res.status(503).json({ error: "Session service is temporarily unavailable. Please try again." });
+    }
     console.error("Token refresh failed:", error.message);
     return res.status(500).json({ error: "Could not refresh session." });
   }

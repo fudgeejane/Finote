@@ -1,4 +1,5 @@
 import { createElement, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { waitForMinimumStudyToolLoading } from "../../study-tools/loadingUtils";
 
 export const FocusSessionModeContext = createContext(null);
 
@@ -23,6 +24,7 @@ export default function useFocusSession(apiRequest) {
 
     useEffect(() => {
         const controller = new AbortController();
+        const startedAt = Date.now();
         apiRequest("/notebooks", { signal: controller.signal })
             .then(({ notebooks: nextNotebooks = [] }) => {
                 if (controller.signal.aborted) return;
@@ -34,7 +36,10 @@ export default function useFocusSession(apiRequest) {
             .catch((requestError) => {
                 if (!controller.signal.aborted && requestError.name !== "AbortError") setError(requestError.message || "Could not load notebooks.");
             })
-            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+            .finally(async () => {
+                await waitForMinimumStudyToolLoading(startedAt);
+                if (!controller.signal.aborted) setLoading(false);
+            });
         return () => controller.abort();
     }, [apiRequest]);
 
