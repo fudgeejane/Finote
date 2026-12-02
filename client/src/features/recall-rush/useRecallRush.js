@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useBlocker, useParams } from "react-router-dom";
+import { useBlocker, useParams, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -11,31 +11,30 @@ function mergeAttemptHistory(attempts, legacyAttempts) {
 }
 
 export function useRecallRush() {
-    const { noteId } = useParams();
+    const { noteId: routeNoteId } = useParams();
+    const [searchParams] = useSearchParams();
+    const noteId = routeNoteId || searchParams.get("noteId") || "";
     const { apiRequest } = useAuth();
     const [notes, setNotes] = useState([]);
     const [note, setNote] = useState(null);
     const [history, setHistory] = useState([]);
     const [session, setSession] = useState(null);
-    const [preparedSession, setPreparedSession] = useState(null);
     const [loadError, setLoadError] = useState("");
     const [loading, setLoading] = useState(true);
     const [startingAttempt, setStartingAttempt] = useState(false);
+    const [preparationError, setPreparationError] = useState("");
     const [startCooldownSeconds, setStartCooldownSeconds] = useState(0);
     const [preparationProgress, setPreparationProgress] = useState(0);
     const [discardingSession, setDiscardingSession] = useState(false);
-    const [saveError, setSaveError] = useState("");
     const [saveState, setSaveState] = useState("idle");
     const [now, setNow] = useState(0);
     const [answerInput, setAnswerInput] = useState("");
     const [gradingAnswer, setGradingAnswer] = useState(false);
-    const [gradingError, setGradingError] = useState("");
-    const [leaveError, setLeaveError] = useState("");
     const saveInFlightRef = useRef(false);
     const startInFlightRef = useRef(false);
     const submissionInFlightRef = useRef(false);
     const timeoutQuestionRef = useRef(null);
-    const blocker = useBlocker(Boolean((session && !session.status) || preparedSession));
+    const blocker = useBlocker(Boolean(session && !session.status));
     const active = Boolean(session && !session.status);
     const questionIndex = session?.questionIndices[session.currentIndex];
     const currentQuestion = Number.isInteger(questionIndex) ? session?.questions?.[questionIndex] : null;
@@ -68,7 +67,13 @@ export function useRecallRush() {
         const load = async () => {
             setLoading(true);
             setLoadError("");
-            if (!noteId) setNote(null);
+            setNote(null);
+            setSession(null);
+            setAnswerInput("");
+            setPreparationError("");
+            setPreparationProgress(0);
+            setStartCooldownSeconds(0);
+            setSaveState("idle");
             try {
                 if (noteId) {
                     const [response, attemptHistory, legacyHistory] = await Promise.all([
@@ -97,7 +102,10 @@ export function useRecallRush() {
                     }
                 }
             } catch (error) {
-                if (mounted) setLoadError(error.message);
+                if (mounted) {
+                    setLoadError(error.message);
+                    toast.error(error.message);
+                }
             } finally {
                 if (mounted) setLoading(false);
             }
@@ -121,7 +129,6 @@ export function useRecallRush() {
         const finalized = { ...attemptSession, status, timeUsedSeconds };
         if (!deferFinalize) setSession(finalized);
         setSaveState("saving");
-        setSaveError("");
         const payload = {
             sessionId: attemptSession.sessionId,
             questionIndices: attemptSession.questionIndices,
@@ -140,9 +147,10 @@ export function useRecallRush() {
             ]);
             if (deferFinalize) setSession(finalized);
             setSaveState("saved");
+            toast.success("Recall Rush attempt saved.");
             return true;
         } catch (error) {
-            setSaveError(error.message);
+            toast.error(error.message);
             setSaveState("error");
             return false;
         } finally {
@@ -155,7 +163,6 @@ export function useRecallRush() {
         submissionInFlightRef.current = true;
         if (timedOut) timeoutQuestionRef.current = itemIndex;
         setGradingAnswer(true);
-        setGradingError("");
         const questionSeconds = timedOut
             ? 60
             : Math.min(60, Math.max(0, Math.floor((Date.now() - attemptSession.questionStartedAt) / 1000)));
@@ -195,7 +202,7 @@ export function useRecallRush() {
                 });
             }
         } catch (error) {
-            setGradingError(error.message);
+            toast.error(error.message);
         } finally {
             submissionInFlightRef.current = false;
             setGradingAnswer(false);
@@ -249,8 +256,8 @@ export function useRecallRush() {
         if (!note || startInFlightRef.current || startCooldownSeconds > 0) return;
         startInFlightRef.current = true;
         setStartingAttempt(true);
+        setPreparationError("");
         setPreparationProgress(5);
-        setLoadError("");
         const progressTimer = window.setInterval(() => {
             setPreparationProgress((progress) => Math.min(
                 92,
@@ -266,19 +273,26 @@ export function useRecallRush() {
                 }
             );
             saveInFlightRef.current = false;
-            setSaveError("");
             setSaveState("idle");
             setAnswerInput("");
-            setGradingError("");
-            setPreparedSession({
+            const startedAt = Date.now();
+            setSession({
                 ...savedSession,
-                responses: savedSession.responses || [],
+                startedAt,
+                questionStartedAt: startedAt,
+                timeUsedSeconds: 0,
+                currentIndex: 0,
+                lives: 10,
+                responses: [],
                 status: "",
             });
+            setNow(startedAt);
+            timeoutQuestionRef.current = null;
             setPreparationProgress(100);
         } catch (error) {
             const retryAfterSeconds = Math.max(0, Math.ceil(Number(error.retryAfterSeconds) || 0));
             if (retryAfterSeconds > 0) setStartCooldownSeconds(retryAfterSeconds);
+            setPreparationError(error.message);
             toast.error(error.message || "Could not prepare Recall Rush. Please try again.");
             setPreparationProgress(0);
         } finally {
@@ -287,43 +301,6 @@ export function useRecallRush() {
             setStartingAttempt(false);
         }
     }, [apiRequest, note, startCooldownSeconds]);
-
-    const continuePreparedSession = useCallback(() => {
-        if (!preparedSession) return;
-        const startedAt = Date.now();
-        setSession({
-            ...preparedSession,
-            startedAt,
-            questionStartedAt: startedAt,
-            timeUsedSeconds: 0,
-            currentIndex: 0,
-            lives: 10,
-            responses: [],
-            status: "",
-        });
-        setPreparedSession(null);
-        setPreparationProgress(0);
-        timeoutQuestionRef.current = null;
-        setNow(startedAt);
-        setLeaveError("");
-    }, [preparedSession]);
-
-    const cancelPreparedSession = useCallback(async () => {
-        if (!preparedSession || discardingSession) return false;
-        setDiscardingSession(true);
-        setLoadError("");
-        try {
-            await discardSessionRequest(preparedSession);
-            setPreparedSession(null);
-            setPreparationProgress(0);
-            return true;
-        } catch (error) {
-            setLoadError(error.message);
-            return false;
-        } finally {
-            setDiscardingSession(false);
-        }
-    }, [discardSessionRequest, discardingSession, preparedSession]);
 
     const startFullAttempt = useCallback(() => startAttempt(), [startAttempt]);
 
@@ -334,19 +311,18 @@ export function useRecallRush() {
         void recordQuestionAnswer(session, questionIndex, answerInput.trim());
     };
 
-    const nextQuestion = () => {
+    const nextQuestion = useCallback(() => {
         if (!session || !currentResponse) return;
         if (session.currentIndex === session.questionIndices.length - 1) {
             void persistAttempt(session, "completed");
             return;
         }
-        setGradingError("");
         setSession({
             ...session,
             currentIndex: session.currentIndex + 1,
             questionStartedAt: Date.now(),
         });
-    };
+    }, [currentResponse, persistAttempt, session]);
 
     const retryTimedOutQuestion = () => {
         if (session && Number.isInteger(questionIndex)) {
@@ -359,29 +335,20 @@ export function useRecallRush() {
     };
 
     const confirmLeave = async () => {
-        if (preparedSession) {
-            setLeaveError("");
-            const discarded = await cancelPreparedSession();
-            if (discarded) blocker.proceed?.();
-            else setLeaveError("The prepared questions could not be discarded. Stay on this page and try again.");
-            return;
-        }
         if (!session) return;
-        setLeaveError("");
         setDiscardingSession(true);
         try {
             await discardSessionRequest(session);
             setSession(null);
             blocker.proceed?.();
         } catch (error) {
-            setLeaveError(`Your unfinished challenge could not be discarded: ${error.message}`);
+            toast.error(`Your unfinished challenge could not be discarded: ${error.message}`);
         } finally {
             setDiscardingSession(false);
         }
     };
 
     const cancelLeave = () => {
-        setLeaveError("");
         blocker.reset?.();
     };
 
@@ -395,24 +362,19 @@ export function useRecallRush() {
         correctCount,
         currentQuestion,
         currentResponse,
-        cancelPreparedSession,
-        continuePreparedSession,
         discardingSession,
         elapsedSeconds,
         gradingAnswer,
-        gradingError,
         history,
-        leaveError,
         loading,
         loadError,
         note,
         notes,
+        preparationError,
         preparationProgress,
-        preparedSession,
         remainingSeconds,
         retrySave,
         retryTimedOutQuestion,
-        saveError,
         saveState,
         session,
         setAnswerInput,

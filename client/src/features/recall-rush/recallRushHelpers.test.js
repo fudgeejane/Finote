@@ -1,12 +1,40 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    buildRecallRushNotebooks,
     formatRecallTime,
     getRecallChallenge,
     isRecallAnswerCorrect,
+    isRecallRushPassing,
     normalizeRecallAnswer,
     shuffleQuestionIndices,
+    statusLabel,
 } from "./recallRushHelpers.js";
+
+test("uses a fixed 75 percent passing threshold", () => {
+    assert.equal(isRecallRushPassing(74), false);
+    assert.equal(isRecallRushPassing(75), true);
+    assert.equal(isRecallRushPassing(100), true);
+});
+
+test("groups saved notes into sorted notebook summaries", () => {
+    assert.deepEqual(
+        buildRecallRushNotebooks([
+            { notebookId: "b", notebookTitle: "Zeta", updatedAt: "2026-03-01", id: "1" },
+            { notebookId: "b", notebookTitle: "Zeta", updatedAt: "2026-03-04", id: "2" },
+            { notebookId: "a", notebookTitle: "Alpha", updatedAt: "2026-03-02", id: "3" },
+        ]),
+        [
+            { id: "a", name: "Alpha", noteCount: 1, lastEditedAt: "2026-03-02" },
+            { id: "b", name: "Zeta", noteCount: 2, lastEditedAt: "2026-03-04" },
+        ],
+    );
+});
+
+test("maps known challenge statuses to readable labels", () => {
+    assert.equal(statusLabel("out-of-lives"), "Out of lives");
+    assert.equal(statusLabel("custom"), "custom");
+});
 
 test("normalizes whitespace and casing for typed recall answers", () => {
     assert.equal(normalizeRecallAnswer("  The   Cell "), "the cell");

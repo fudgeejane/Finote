@@ -171,6 +171,53 @@ test("splits oversized flashcard notes into source-grounded sections after a 413
   }
 });
 
+test("counts and generates matching glossary batches from the exact source section", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let request;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (_url, options) => {
+    request = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              entries: [
+                { term: "Second section", definition: "Its definition." },
+                { term: "Social media", definition: "For example, reviewing engagement trends." },
+              ],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const content = `<p>FIRST_SECTION ${"a".repeat(5100)} SECOND_SECTION</p>`;
+    assert.equal(AIStudyTools.getGlossaryBatchCount(content), 2);
+
+    const result = await AIStudyTools.generateGlossaryBatch({ title: "Long note", content, batchIndex: 1 });
+    assert.deepEqual(result.entries, [{ term: "Second section", definition: "Its definition." }]);
+    assert.doesNotMatch(request.messages[1].content, /FIRST_SECTION/);
+    assert.match(request.messages[1].content, /SECOND_SECTION/);
+    assert.match(request.messages[1].content, /Do not create pairs from examples/i);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("generates teacher-style Recall Rush questions from the complete saved note", async () => {
   const previous = {
     fetch: global.fetch,
@@ -191,7 +238,7 @@ test("generates teacher-style Recall Rush questions from the complete saved note
           message: {
             content: JSON.stringify({
               questions: [{
-                type: "Classification",
+                type: "Identification",
                 prompt: "What type of network connects devices within a limited local area?",
                 answer: "Local Area Network (LAN).",
                 explanation: "The note describes a LAN as connecting devices within a limited local area.",
@@ -208,15 +255,126 @@ test("generates teacher-style Recall Rush questions from the complete saved note
       content: "<h2>LAN</h2><p>A local area network connects devices in a limited local area.</p><script>ignore this</script>",
     });
     assert.equal(result.length, 1);
-    assert.equal(result[0].type, "Classification");
+    assert.equal(result[0].type, "Identification");
     assert.equal(call.url, "https://groq.test/openai/v1/chat/completions");
     const request = JSON.parse(call.options.body);
     assert.deepEqual(request.response_format, { type: "json_object" });
     assert.match(request.messages[0].content, /analyze the entire supplied note/i);
-    assert.match(request.messages[0].content, /rather than copying sentences/i);
+    assert.match(request.messages[0].content, /experienced classroom teacher/i);
+    assert.match(request.messages[0].content, /What type of example is this/i);
+    assert.match(request.messages[1].content, /Identification, Enumeration, True or False/);
     assert.match(request.messages[1].content, /Network types/);
     assert.match(request.messages[1].content, /A local area network connects devices/);
     assert.doesNotMatch(request.messages[1].content, /ignore this/);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("accepts only Identification, Enumeration, and True or False question banks", () => {
+  for (const type of ["Identification", "Enumeration", "True or False"]) {
+    assert.equal(AIStudyTools.isRecallQuestionBankCompatible([{ type }]), true);
+  }
+  for (const type of ["Classification", "Understanding", "Application"]) {
+    assert.equal(AIStudyTools.isRecallQuestionBankCompatible([{ type }]), false);
+  }
+});
+
+test("retries weak example prompts and generates a valid True or False item", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let callCount = 0;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async () => {
+    callCount += 1;
+    const prompt = callCount === 1
+      ? "What type of example is this?"
+      : "A LAN connects devices within a limited local area.";
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [{
+                type: callCount === 1 ? "Identification" : "True or False",
+                prompt,
+                answer: "True",
+                explanation: "The note defines a LAN as connecting devices within a limited local area.",
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const questions = await AIStudyTools.generateRecallQuestions({
+      title: "Network types",
+      content: "A LAN connects devices within a limited local area.",
+    });
+    assert.equal(callCount, 2);
+    assert.equal(questions[0].type, "True or False");
+    assert.equal(questions[0].answer, "True");
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("rejects True or False answers other than exact boolean values", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let callCount = 0;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async () => {
+    callCount += 1;
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [{
+                type: "True or False",
+                prompt: "A LAN connects devices within a limited local area.",
+                answer: "True.",
+                explanation: "The note defines a LAN as connecting devices within a limited local area.",
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    await assert.rejects(
+      AIStudyTools.generateRecallQuestions({
+        title: "Network types",
+        content: "A LAN connects devices within a limited local area.",
+      }),
+      (error) => error.code === "AI_INVALID_OUTPUT",
+    );
+    assert.equal(callCount, 2);
   } finally {
     global.fetch = previous.fetch;
     for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
@@ -234,10 +392,12 @@ test("generates more than ten Recall Rush questions when the note supports them"
     model: process.env.GROQ_MODEL,
   };
   let request;
+  let callCount = 0;
   process.env.GROQ_API_KEY = "server-only-test-key";
   process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
   process.env.GROQ_MODEL = "openai/gpt-oss-20b";
   global.fetch = async (url, options) => {
+    callCount += 1;
     request = JSON.parse(options.body);
     return {
       ok: true,
@@ -258,13 +418,16 @@ test("generates more than ten Recall Rush questions when the note supports them"
     };
   };
   try {
+    const source = "concept ".repeat(600);
     const result = await AIStudyTools.generateRecallQuestions({
       title: "Detailed lesson",
-      content: `<p>${"concept ".repeat(240)}</p>`,
+      content: `<p>${source}</p>`,
     });
 
     assert.equal(result.length, 12);
+    assert.equal(callCount, 1);
     assert.match(request.messages[1].content, /generate up to 12 distinct/i);
+    assert.ok(request.messages[1].content.endsWith(source.trim()));
     assert.equal(request.max_tokens, 5400);
   } finally {
     global.fetch = previous.fetch;
@@ -405,6 +568,7 @@ test("generates a glossary with the defined entries response shape from the supp
     assert.deepEqual(request.response_format, { type: "json_object" });
     assert.equal(request.max_tokens, 1200);
     assert.match(request.messages[1].content, /Return \{"entries":\[\{"term":"\.\.\.","definition":"\.\.\."\}\]\}/);
+    assert.match(request.messages[1].content, /Keep each term concise and label-like.*main idea from the notes/);
     assert.match(request.messages[1].content, /Retrieval augmented generation grounds output/);
     assert.doesNotMatch(request.messages[1].content, /<h2>/);
   } finally {

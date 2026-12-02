@@ -1,3 +1,9 @@
+export const RECALL_RUSH_PASSING_ACCURACY = 75;
+
+export function isRecallRushPassing(accuracy) {
+    return Number.isFinite(accuracy) && accuracy >= RECALL_RUSH_PASSING_ACCURACY;
+}
+
 export function normalizeRecallAnswer(value) {
     return String(value || "")
         .trim()
@@ -56,4 +62,34 @@ export function formatRecallTime(seconds) {
     const minutes = Math.floor(safeSeconds / 60);
     const remainder = safeSeconds % 60;
     return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+export function buildRecallRushNotebooks(notes) {
+    const byId = new Map();
+    for (const note of notes) {
+        const existing = byId.get(note.notebookId);
+        if (existing) {
+            existing.noteCount += 1;
+            if (new Date(note.updatedAt) > new Date(existing.lastEditedAt)) {
+                existing.lastEditedAt = note.updatedAt;
+            }
+        } else {
+            byId.set(note.notebookId, {
+                id: note.notebookId,
+                name: note.notebookTitle || "Notebook",
+                noteCount: 1,
+                lastEditedAt: note.updatedAt,
+            });
+        }
+    }
+    return [...byId.values()].sort((first, second) => first.name.localeCompare(second.name));
+}
+
+export function statusLabel(status) {
+    return ({
+        completed: "Completed",
+        "out-of-lives": "Out of lives",
+        "time-up": "Time expired",
+        abandoned: "Left early",
+    })[status] || status;
 }

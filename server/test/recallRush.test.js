@@ -28,15 +28,15 @@ const originalGenerate = AIStudyTools.generateRecallQuestions;
 const originalEvaluate = AIStudyTools.evaluateRecallAnswer;
 const questions = [
   {
-    type: "Classification",
+    type: "Identification",
     prompt: "What type of network connects locations across a metropolitan area?",
     answer: "Metropolitan Area Network (MAN).",
     explanation: "The note describes a MAN as connecting locations within a metropolitan area.",
   },
   {
-    type: "Understanding",
-    prompt: "Why is a local area network used?",
-    answer: "To connect devices within a limited local area.",
+    type: "True or False",
+    prompt: "A local area network connects devices within a limited local area.",
+    answer: "True.",
     explanation: "The note defines a LAN by its limited local coverage.",
   },
 ];
@@ -137,6 +137,8 @@ test("lists only owned notes and generates questions from the saved note, never 
   const list = await request("/api/recall-rush/notes", firstToken);
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.notes.map((note) => note.id), [String(firstNote._id)]);
+  assert.equal(list.body.notes[0].notebookId, String(notebook._id));
+  assert.equal(list.body.notes[0].notebookTitle, notebook.name);
   assert.equal(list.body.notes[0].hasContent, true);
 
   const foreign = await request(`/api/recall-rush/notes/${firstNote._id}`, secondToken);
@@ -162,17 +164,87 @@ test("lists only owned notes and generates questions from the saved note, never 
   assert.notEqual(String(otherNote._id), String(firstNote._id));
 });
 
-test("returns a retryable rate-limit response when AI question generation is over quota", async () => {
+test("reuses generated questions until the saved note content changes", async () => {
+  const generationInputs = [];
+  AIStudyTools.generateRecallQuestions = async (input) => {
+    generationInputs.push(input);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return questions;
+  };
+  const path = `/api/recall-rush/notes/${firstNote._id}/sessions`;
+  const [first, concurrent] = await Promise.all([
+    request(path, firstToken, { method: "POST", body: "{}" }),
+    request(path, firstToken, { method: "POST", body: "{}" }),
+  ]);
+  assert.equal(first.status, 201);
+  assert.equal(concurrent.status, 201);
+  assert.notEqual(first.body.session.sessionId, concurrent.body.session.sessionId);
+  assert.equal(generationInputs.length, 1);
+
+  const cached = await request(path, firstToken, { method: "POST", body: "{}" });
+  assert.equal(cached.status, 201);
+  assert.equal(generationInputs.length, 1);
+
+  const updatedContent = `${firstNote.content}<p>A newly added note section.</p>`;
+  await Note.updateOne({ _id: firstNote._id }, { $set: { content: updatedContent } });
+  const regenerated = await request(path, firstToken, { method: "POST", body: "{}" });
+  assert.equal(regenerated.status, 201);
+  assert.equal(generationInputs.length, 2);
+  assert.equal(generationInputs[1].content, updatedContent);
+});
+
+test("seeds the question cache from a saved session when the note has not changed", async () => {
+  await RecallRushProgress.create({
+    user: firstUser._id,
+    note: firstNote._id,
+    sessions: [{
+      sessionId: "previous-session",
+      startedAt: Date.now(),
+      questionBankVersion: "teacher-recall-v3",
+      questions,
+      questionIndices: [0, 1],
+      answers: [],
+    }],
+  });
+  let generationCalls = 0;
   AIStudyTools.generateRecallQuestions = async () => {
-    const error = new Error("The AI service is temporarily rate-limited. Please try again in about 9 seconds.");
-    error.statusCode = 503;
-    error.code = "AI_RATE_LIMIT";
-    error.retryAfterSeconds = 9;
-    throw error;
+    generationCalls += 1;
+    throw new Error("Question cache should avoid a provider call.");
   };
 
   const response = await request(
     `/api/recall-rush/notes/${firstNote._id}/sessions`,
+    firstToken,
+    { method: "POST", body: "{}" },
+  );
+  assert.equal(response.status, 201);
+  assert.equal(generationCalls, 0);
+  assert.deepEqual(response.body.session.questions, questions);
+  const progress = await RecallRushProgress.findOne({
+    user: firstUser._id,
+    note: firstNote._id,
+  }).lean();
+  assert.ok(progress.questionBankHash);
+  assert.deepEqual(progress.questionBank, questions);
+});
+
+test("returns a retryable rate-limit response when AI question generation is over quota", async () => {
+  let generationCalls = 0;
+  AIStudyTools.generateRecallQuestions = async () => {
+    generationCalls += 1;
+    if (generationCalls === 1) {
+      const error = new Error("The AI service is temporarily rate-limited. Please try again in about 9 seconds.");
+      error.statusCode = 503;
+      error.code = "AI_RATE_LIMIT";
+      error.retryAfterSeconds = 9;
+      throw error;
+    }
+    return questions;
+  };
+
+  const path = `/api/recall-rush/notes/${firstNote._id}/sessions`;
+  const response = await request(
+    path,
     firstToken,
     { method: "POST", body: "{}" }
   );
@@ -180,6 +252,11 @@ test("returns a retryable rate-limit response when AI question generation is ove
   assert.equal(response.status, 429);
   assert.equal(response.retryAfter, "9");
   assert.match(response.body.error, /try again in about 9 seconds/i);
+  const retried = await request(path, firstToken, { method: "POST", body: "{}" });
+  assert.equal(retried.status, 201);
+  const cached = await request(path, firstToken, { method: "POST", body: "{}" });
+  assert.equal(cached.status, 201);
+  assert.equal(generationCalls, 2);
 });
 
 test("grades and saves note-based attempts on the server, then retries missed questions", async () => {

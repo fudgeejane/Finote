@@ -97,10 +97,47 @@ test("returns a retryable rate-limit error when the provider remains over quota"
         assert.equal(error.code, "AI_RATE_LIMIT");
         assert.equal(error.retryAfterSeconds, 9);
         assert.match(error.message, /try again in about 9 seconds/i);
-        assert.equal(calls, 4);
+        assert.equal(calls, 2);
         return true;
       }
     );
+  } finally {
+    restoreEnvironment(previous);
+  }
+});
+
+test("returns long provider retry windows without retrying server-side", async () => {
+  const previous = saveEnvironment();
+  const waits = [];
+  let calls = 0;
+  configureProvider();
+  global.setTimeout = (callback, delay) => {
+    waits.push(delay);
+    callback();
+    return 0;
+  };
+  global.fetch = async () => {
+    calls += 1;
+    return {
+      ok: false,
+      status: 429,
+      headers: { get: () => "32" },
+      json: async () => ({ error: { message: "Rate limit reached." } }),
+    };
+  };
+
+  try {
+    await assert.rejects(
+      GroqClient.completeChat([{ role: "user", content: "Generate a response." }]),
+      (error) => {
+        assert.equal(error.statusCode, 503);
+        assert.equal(error.code, "AI_RATE_LIMIT");
+        assert.equal(error.retryAfterSeconds, 32);
+        return true;
+      }
+    );
+    assert.equal(calls, 1);
+    assert.deepEqual(waits, []);
   } finally {
     restoreEnvironment(previous);
   }

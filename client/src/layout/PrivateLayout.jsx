@@ -50,9 +50,9 @@ const navigation = [
     items: [
       { label: "Focus Session", to: "/focus-session", icon: Timer },
       { label: "Flashcards", to: "/flashcards", icon: BookOpen },
+      { label: "Mock Exams", to: "/mock-exams", icon: ClipboardCheck },
       { label: "Recall Rush", to: "/recall-rush", icon: BrainCircuit },
       { label: "Matching Type", to: "/matching-type", icon: Puzzle },
-      { label: "Mock Exams", to: "/mock-exams", icon: ClipboardCheck },
     ],
   },
 ];

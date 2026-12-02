@@ -8,6 +8,7 @@ const studyProgressSchema = new mongoose.Schema({
   flashcardSessions: { type: [mongoose.Schema.Types.Mixed], default: [] },
   recallRushAttempts: { type: [mongoose.Schema.Types.Mixed], default: [] },
   recallRushSessions: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  matchingAttempts: { type: [mongoose.Schema.Types.Mixed], default: [] },
 }, { timestamps: true, collection: "study_progress" });
 
 studyProgressSchema.index({ user: 1, material: 1 }, { unique: true });

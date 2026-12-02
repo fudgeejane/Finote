@@ -6,6 +6,8 @@ const Notebook = require("../models/Notebook");
 const RecallRushProgress = require("../models/RecallRushProgress");
 
 const ATTEMPT_STATUSES = new Set(["completed", "out-of-lives"]);
+const QUESTION_BANK_PROMPT_VERSION = "teacher-recall-v3";
+const questionBankGenerations = new Map();
 
 function validationError(message, statusCode = 400) {
   const error = new Error(message);
@@ -56,6 +58,7 @@ function noteSummary(note, notebook) {
     .trim();
   return {
     id: String(note._id),
+    notebookId: String(note.notebook),
     title: note.title,
     notebookTitle: notebook?.name || "",
     updatedAt: note.updatedAt,
@@ -156,6 +159,97 @@ async function ensureProgress(userId, noteId) {
   return filter;
 }
 
+function getQuestionBankHash(note) {
+  return crypto
+    .createHash("sha256")
+    .update(QUESTION_BANK_PROMPT_VERSION)
+    .update("\0")
+    .update(String(note.title || ""))
+    .update("\0")
+    .update(String(note.content || ""))
+    .digest("hex");
+}
+
+function getReusableQuestionBank(progress, note) {
+  const noteUpdatedAt = new Date(note.updatedAt).getTime();
+  const candidates = [
+    ...(progress?.sessions || []).map((session) => ({
+      questions: session.questions,
+      generatedAt: new Date(session.startedAt).getTime(),
+      version: session.questionBankVersion,
+    })),
+    ...(progress?.attempts || []).map((attempt) => ({
+      questions: attempt.questions,
+      generatedAt: new Date(attempt.completedAt).getTime(),
+      version: attempt.questionBankVersion,
+    })),
+  ].filter((candidate) =>
+    Array.isArray(candidate.questions) &&
+    AIStudyTools.isRecallQuestionBankCompatible(candidate.questions) &&
+    candidate.version === QUESTION_BANK_PROMPT_VERSION &&
+    Number.isFinite(candidate.generatedAt) &&
+    candidate.generatedAt >= noteUpdatedAt
+  );
+  candidates.sort((first, second) => second.generatedAt - first.generatedAt);
+  return candidates[0]?.questions || null;
+}
+
+async function getQuestionBank({ filter, note, progress, userId }) {
+  const hash = getQuestionBankHash(note);
+  if (
+    progress?.questionBankVersion === QUESTION_BANK_PROMPT_VERSION &&
+    progress?.questionBankHash === hash &&
+    AIStudyTools.isRecallQuestionBankCompatible(progress.questionBank)
+  ) {
+    return progress.questionBank;
+  }
+
+  const reusableQuestions = getReusableQuestionBank(progress, note);
+  if (reusableQuestions) {
+    await RecallRushProgress.updateOne(filter, {
+      $set: {
+        questionBank: reusableQuestions,
+        questionBankHash: hash,
+        questionBankVersion: QUESTION_BANK_PROMPT_VERSION,
+      },
+    });
+    return reusableQuestions;
+  }
+
+  const generationKey = `${userId}:${note._id}:${hash}`;
+  let generation = questionBankGenerations.get(generationKey);
+  if (!generation) {
+    generation = AIStudyTools.generateRecallQuestions({
+      title: note.title,
+      content: note.content,
+    }).then(async (questions) => {
+      if (!Array.isArray(questions) || !questions.length) {
+        throw validationError("This note does not contain enough supported material for a Recall Rush challenge.", 400);
+      }
+      if (!AIStudyTools.isRecallQuestionBankCompatible(questions)) {
+        throw validationError("Recall Rush questions must use supported question types.", 502);
+      }
+      await RecallRushProgress.updateOne(filter, {
+        $set: {
+          questionBank: questions,
+          questionBankHash: hash,
+          questionBankVersion: QUESTION_BANK_PROMPT_VERSION,
+        },
+      });
+      return questions;
+    });
+    questionBankGenerations.set(generationKey, generation);
+  }
+
+  try {
+    return await generation;
+  } finally {
+    if (questionBankGenerations.get(generationKey) === generation) {
+      questionBankGenerations.delete(generationKey);
+    }
+  }
+}
+
 function shuffleIndices(length) {
   const indices = Array.from({ length }, (_, index) => index);
   for (let index = indices.length - 1; index > 0; index -= 1) {
@@ -178,13 +272,16 @@ async function createSession(req, res) {
       throw validationError("Recall Rush session request is invalid.");
     }
 
+    const filter = await ensureProgress(req.user._id, note._id);
+    const progress = await RecallRushProgress.findOne(filter).lean();
     let questions;
+    let questionBankVersion = QUESTION_BANK_PROMPT_VERSION;
     if (body.retrySessionId) {
-      const progress = await RecallRushProgress.findOne({ user: req.user._id, note: note._id }).lean();
       const previousAttempt = progress?.attempts?.find((attempt) => attempt.sessionId === body.retrySessionId);
       const previousSession = progress?.sessions?.find((session) => session.sessionId === body.retrySessionId);
       const previous = previousAttempt || previousSession;
       if (!previous) throw validationError("The Recall Rush attempt to retry was not found.", 404);
+      questionBankVersion = previous.questionBankVersion || "legacy";
       const missedQuestions = (previous.answers || [])
         .filter((answer) => !answer.isCorrect)
         .map((answer) => previous.questions?.[answer.questionIndex])
@@ -192,9 +289,11 @@ async function createSession(req, res) {
       if (!missedQuestions.length) throw validationError("There are no missed questions to retry.");
       questions = missedQuestions;
     } else {
-      questions = await AIStudyTools.generateRecallQuestions({
-        title: note.title,
-        content: note.content,
+      questions = await getQuestionBank({
+        filter,
+        note,
+        progress,
+        userId: req.user._id,
       });
     }
 
@@ -205,12 +304,12 @@ async function createSession(req, res) {
       sessionId: crypto.randomUUID(),
       noteId: String(note._id),
       noteTitle: note.title,
+      questionBankVersion,
       questions,
       questionIndices: shuffleIndices(questions.length),
       startedAt: Date.now(),
       answers: [],
     };
-    const filter = await ensureProgress(req.user._id, note._id);
     const savedProgress = await RecallRushProgress.findOneAndUpdate(
       filter,
       { $push: { sessions: session } },
@@ -392,6 +491,7 @@ async function saveAttempt(req, res) {
       sessionId: session.sessionId,
       noteId: String(note._id),
       noteTitle: note.title,
+      questionBankVersion: session.questionBankVersion,
       questions: session.questions,
       questionIndices: session.questionIndices,
       completedAt: new Date(),

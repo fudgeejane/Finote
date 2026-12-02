@@ -1,130 +1,396 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import toast from "react-hot-toast";
 import Styling from "../../components/theme/Styling";
-import StudyModeNav from "../../components/utils/shared/StudyModeNav";
-import MatchingCard from "../../components/utils/matching-type/MatchingCard";
+import MatchingConfirmationDialog from "../../components/utils/matching-type/MatchingConfirmationDialog";
+import MatchingTypeHistory from "../../components/utils/matching-type/MatchingTypeHistory";
+import MatchingNotebookNotes from "../../components/utils/matching-type/MatchingNotebookNotes";
+import MatchingNotebookPanel from "../../components/utils/matching-type/MatchingNotebookPanel";
+import MatchingRoundBoard from "../../components/utils/matching-type/MatchingRoundBoard";
+import NotebookNotePicker from "../../components/utils/study-tools/NotebookNotePicker";
+import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
-import { buildMatchingPairs, createMatchingRound, getMatchingDisplayCards } from "../../features/matching-type/matchingTypeHelpers";
-
-function nextRound(pairs, previousArrangementRef) {
-    if (pairs.length < 2) return null;
-    const round = createMatchingRound(pairs, previousArrangementRef.current);
-    previousArrangementRef.current = round.key;
-    return round;
-}
-
-function formatTime(seconds) {
-    const minutes = Math.floor(seconds / 60);
-    const remainder = seconds % 60;
-    return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
-}
+import { sortNotebooksNewestFirst } from "../../features/dashboard/dashboardHelpers";
+import {
+    createAttemptId,
+    createPlayableRound,
+    currentTimestamp,
+    getCompletedMatchingPairs,
+    getMatchingSection,
+} from "../../features/matching-type/matchingTypeHelpers";
 
 export default function MatchingTypePage() {
     const styles = Styling();
-    const { materialId } = useParams();
-    const { apiRequest } = useAuth();
+    const { notebookId, noteId } = useParams();
     const navigate = useNavigate();
-    const [materials, setMaterials] = useState([]);
-    const [material, setMaterial] = useState(null);
+    const { apiRequest } = useAuth();
+    const [notebooks, setNotebooks] = useState([]);
+    const [notebook, setNotebook] = useState(null);
+    const [notes, setNotes] = useState([]);
+    const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [generationStatus, setGenerationStatus] = useState("idle");
+    const [generationProgress, setGenerationProgress] = useState({
+        completedBatches: 0,
+        totalBatches: 0,
+        noteTitle: "",
+        noteBatch: 0,
+        noteBatchCount: 0,
+        pairCount: 0,
+    });
+    const [generationError, setGenerationError] = useState(null);
+    const [pairs, setPairs] = useState([]);
     const [round, setRound] = useState(null);
+    const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
     const [matchedPairs, setMatchedPairs] = useState(() => new Set());
     const [selectedTerm, setSelectedTerm] = useState(null);
     const [selectedDefinition, setSelectedDefinition] = useState(null);
     const [wrongPair, setWrongPair] = useState(null);
-    const [feedback, setFeedback] = useState("");
     const [attempts, setAttempts] = useState(0);
     const [startedAt, setStartedAt] = useState(0);
     const [now, setNow] = useState(0);
+    const [attemptId, setAttemptId] = useState("");
+    const [savingAttempt, setSavingAttempt] = useState(false);
+    const [saveError, setSaveError] = useState("");
+    const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+    const [readyToStart, setReadyToStart] = useState(false);
+    const [countdown, setCountdown] = useState(null);
     const previousArrangementRef = useRef("");
     const wrongTimerRef = useRef(null);
+    const glossaryCacheRef = useRef(new Map());
+    const generationRunRef = useRef(0);
+    const saveInFlightRef = useRef(false);
+    const savedAttemptIdRef = useRef("");
+    const pendingAttemptRef = useRef(null);
+    const leaveDialogRef = useRef(null);
+    const restartDialogRef = useRef(null);
 
-    useEffect(() => {
-        let mounted = true;
-        const load = async () => {
-            setLoading(true);
-            setError("");
-            setMaterial(null);
-            try {
-                if (materialId) {
-                    const { material: savedMaterial } = await apiRequest(`/study-materials/${encodeURIComponent(materialId)}`);
-                    if (savedMaterial.type !== "flashcards") {
-                        throw new Error("Matching Type is available for flashcard decks only.");
-                    }
-                    if (mounted) {
-                        const pairs = buildMatchingPairs(savedMaterial.cards || []);
-                        const initialRound = nextRound(pairs, previousArrangementRef);
-                        const started = initialRound ? Date.now() : 0;
-                        setMaterial(savedMaterial);
-                        setRound(initialRound);
-                        setMatchedPairs(new Set());
-                        setSelectedTerm(null);
-                        setSelectedDefinition(null);
-                        setWrongPair(null);
-                        setFeedback("Choose a term and its matching definition.");
-                        setAttempts(0);
-                        setStartedAt(started);
-                        setNow(started || Date.now());
-                    }
-                } else {
-                    const { materials: decks } = await apiRequest("/study-materials?type=flashcards");
-                    if (mounted) setMaterials(decks || []);
-                }
-            } catch (loadError) {
-                if (mounted) setError(loadError.message);
-            } finally {
-                if (mounted) setLoading(false);
-            }
-        };
-        load();
-        return () => { mounted = false; };
-    }, [apiRequest, materialId]);
-
-    const pairs = useMemo(() => material ? buildMatchingPairs(material.cards || []) : [], [material]);
-    const startRound = useCallback(() => {
-        if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
-        setRound(nextRound(pairs, previousArrangementRef));
+    const startGeneratedRound = useCallback((generatedPairs) => {
+        setPairs(generatedPairs);
+        setRound(null);
+        setCurrentSectionIndex(0);
         setMatchedPairs(new Set());
         setSelectedTerm(null);
         setSelectedDefinition(null);
         setWrongPair(null);
-        setFeedback("Choose a term and its matching definition.");
         setAttempts(0);
-        setStartedAt(Date.now());
-        setNow(Date.now());
-    }, [pairs]);
+        setStartedAt(0);
+        setNow(currentTimestamp());
+        setAttemptId("");
+        setReadyToStart(generatedPairs.length >= 2);
+    }, []);
 
-    const roundComplete = Boolean(round && matchedPairs.size === round.terms.length);
-    const elapsedSeconds = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
-    const displayCards = round ? getMatchingDisplayCards(round) : [];
+    const processNotebookNotes = useCallback(async (noteList, runId, targetNotebookId) => {
+        setGenerationStatus("processing");
+        setGenerationError(null);
+        const totalBatches = noteList.reduce((total, note) => total + note.batchCount, 0);
+        setGenerationProgress({
+            completedBatches: 0,
+            totalBatches,
+            noteTitle: "",
+            noteBatch: 0,
+            noteBatchCount: 0,
+            pairCount: 0,
+        });
+        const entries = [];
+        const seenPairs = new Set();
+        if (!noteList.length || totalBatches === 0) {
+            setGenerationStatus("ready");
+            startGeneratedRound([]);
+            return;
+        }
+        let completedBatches = 0;
+        for (let index = 0; index < noteList.length; index += 1) {
+            if (generationRunRef.current !== runId) return;
+            const note = noteList[index];
+            for (let batchIndex = 0; batchIndex < note.batchCount; batchIndex += 1) {
+                if (generationRunRef.current !== runId) return;
+                const cacheKey = `${note.id}:${note.updatedAt || ""}:${batchIndex}`;
+                setGenerationProgress({
+                    completedBatches,
+                    totalBatches,
+                    noteTitle: note.title || `Note ${index + 1}`,
+                    noteBatch: batchIndex + 1,
+                    noteBatchCount: note.batchCount,
+                    pairCount: entries.length,
+                });
+                try {
+                    let batchEntries = glossaryCacheRef.current.get(cacheKey);
+                    if (!batchEntries) {
+                        const { batch } = await apiRequest(
+                            `/study-materials/matching-type/notebooks/${encodeURIComponent(targetNotebookId)}/notes/${encodeURIComponent(note.id)}/batches/${batchIndex}`,
+                            { method: "POST", body: "{}" }
+                        );
+                        if (generationRunRef.current !== runId) return;
+                        batchEntries = batch.entries || [];
+                        if (glossaryCacheRef.current.size >= 100) {
+                            glossaryCacheRef.current.delete(glossaryCacheRef.current.keys().next().value);
+                        }
+                        glossaryCacheRef.current.set(cacheKey, batchEntries);
+                    }
+                    if (generationRunRef.current !== runId) return;
+                    for (const entry of batchEntries) {
+                        const term = String(entry.term || "").trim();
+                        const definition = String(entry.definition || "").trim();
+                        const key = `${term.toLocaleLowerCase()}|${definition.toLocaleLowerCase()}`;
+                        if (!term || !definition || seenPairs.has(key)) continue;
+                        seenPairs.add(key);
+                        entries.push({ cardIndex: entries.length, term, definition });
+                    }
+                    completedBatches += 1;
+                    setGenerationProgress({
+                        completedBatches,
+                        totalBatches,
+                        noteTitle: note.title || `Note ${index + 1}`,
+                        noteBatch: batchIndex + 1,
+                        noteBatchCount: note.batchCount,
+                        pairCount: entries.length,
+                    });
+                } catch (generationFailure) {
+                    if (generationRunRef.current !== runId) return;
+                    setGenerationError({
+                        noteTitle: note.title || `Note ${index + 1}`,
+                        batchIndex: batchIndex + 1,
+                        message: generationFailure.message,
+                    });
+                    toast.error(generationFailure.message);
+                    setGenerationStatus("error");
+                    return;
+                }
+            }
+        }
+        if (generationRunRef.current !== runId) return;
+        await new Promise((resolve) => window.setTimeout(resolve, 650));
+        if (generationRunRef.current !== runId) return;
+        setGenerationStatus("ready");
+        startGeneratedRound(entries);
+    }, [apiRequest, startGeneratedRound]);
 
     useEffect(() => {
-        if (!startedAt || roundComplete) return undefined;
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [roundComplete, startedAt]);
+        let mounted = true;
+        const runId = ++generationRunRef.current;
+        const load = async () => {
+            setLoading(true);
+            setError("");
+            setNotebook(null);
+            setNotes([]);
+            setPairs([]);
+            setRound(null);
+            setGenerationStatus("idle");
+            setGenerationError(null);
+            setReadyToStart(false);
+            setCountdown(null);
+            setHistory([]);
+            try {
+                if (notebookId) {
+                    const [notebookResponse, historyResponse] = await Promise.all([
+                        apiRequest(`/study-materials/matching-type/notebooks/${encodeURIComponent(notebookId)}/manifest`),
+                        apiRequest(`/study-materials/matching-type/history?notebookId=${encodeURIComponent(notebookId)}`),
+                    ]);
+                    if (!mounted || generationRunRef.current !== runId) return;
+                    const savedNotes = (notebookResponse.notes || []).map((note) => ({
+                        ...note,
+                        hasContent: note.batchCount > 0,
+                    }));
+                    setNotebook(notebookResponse.notebook);
+                    setNotes(savedNotes);
+                    setHistory(historyResponse.attempts || []);
+                    setLoading(false);
+                    if (noteId) {
+                        const selectedNote = savedNotes.find((note) => note.id === noteId);
+                        if (!selectedNote) throw new Error("The selected note was not found in this notebook.");
+                        await processNotebookNotes([selectedNote], runId, notebookId);
+                    }
+                } else {
+                    const [notebookResponse, historyResponse] = await Promise.all([
+                        apiRequest("/notebooks"),
+                        apiRequest("/study-materials/matching-type/history"),
+                    ]);
+                    if (mounted && generationRunRef.current === runId) {
+                        setNotebooks(sortNotebooksNewestFirst(notebookResponse.notebooks || []));
+                        setHistory(historyResponse.attempts || []);
+                    }
+                }
+            } catch (loadError) {
+                if (mounted && generationRunRef.current === runId) {
+                    setError(loadError.message);
+                    toast.error(loadError.message);
+                }
+            } finally {
+                if (mounted && generationRunRef.current === runId) setLoading(false);
+            }
+        };
+        load();
+        return () => {
+            mounted = false;
+            generationRunRef.current += 1;
+        };
+    }, [apiRequest, noteId, notebookId, processNotebookNotes]);
+
+    const roundComplete = Boolean(round && matchedPairs.size === round.terms.length);
+    const currentSection = round ? getMatchingSection(round, currentSectionIndex) : null;
+    const currentSectionMatches = currentSection
+        ? currentSection.terms.filter(({ cardIndex }) => matchedPairs.has(cardIndex)).length
+        : 0;
+    const currentSectionComplete = Boolean(
+        currentSection && currentSectionMatches === currentSection.terms.length
+    );
+    const activeRound = Boolean(round && !roundComplete);
+    const elapsedSeconds = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
+    const selectedNote = noteId ? notes.find((item) => item.id === noteId) : null;
+    const noteHistory = noteId
+        ? history.filter((attempt) => attempt.noteId === noteId)
+        : history;
+    const blocker = useBlocker(activeRound);
+    const sectionIndexForAdvance = currentSection?.index;
+    const sectionCountForAdvance = currentSection?.count;
+
+    useEffect(() => {
+        if (
+            !currentSectionComplete ||
+            roundComplete ||
+            sectionIndexForAdvance === undefined ||
+            sectionIndexForAdvance >= sectionCountForAdvance - 1
+        ) return undefined;
+        const timer = window.setTimeout(
+            () => setCurrentSectionIndex((index) => index + 1),
+            650
+        );
+        return () => window.clearTimeout(timer);
+    }, [currentSectionComplete, roundComplete, sectionCountForAdvance, sectionIndexForAdvance]);
+
+    const startRound = useCallback(() => {
+        if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
+        const newRound = createPlayableRound(pairs, previousArrangementRef.current);
+        if (newRound) previousArrangementRef.current = newRound.key;
+        const started = newRound ? currentTimestamp() : 0;
+        setRound(newRound);
+        setCurrentSectionIndex(0);
+        setMatchedPairs(new Set());
+        setSelectedTerm(null);
+        setSelectedDefinition(null);
+        setWrongPair(null);
+        setAttempts(0);
+        setStartedAt(started);
+        setNow(started || currentTimestamp());
+        setAttemptId(newRound ? createAttemptId() : "");
+        setSaveError("");
+        setRestartConfirmOpen(false);
+        setReadyToStart(false);
+        setCountdown(null);
+    }, [pairs]);
+
+    const cancelLaunch = useCallback(() => {
+        setReadyToStart(false);
+        setCountdown(null);
+        navigate(`/matching-type/${encodeURIComponent(notebookId)}`);
+    }, [navigate, notebookId]);
+
+    useEffect(() => {
+        if (countdown === null) return undefined;
+        const timer = window.setTimeout(() => {
+            if (countdown === 1) {
+                setCountdown(null);
+                startRound();
+            } else {
+                setCountdown((current) => current === null ? null : current - 1);
+            }
+        }, 1000);
+        return () => window.clearTimeout(timer);
+    }, [countdown, startRound]);
+
+    const requestRestart = () => {
+        if (attempts > 0 || matchedPairs.size > 0) setRestartConfirmOpen(true);
+        else startRound();
+    };
+
+    const saveCompletedAttempt = useCallback(async (completedAttempt) => {
+        if (!notebook || !completedAttempt || saveInFlightRef.current || savedAttemptIdRef.current === completedAttempt.attemptId) return;
+        saveInFlightRef.current = true;
+        setSavingAttempt(true);
+        setSaveError("");
+        try {
+            const completedPairs = getCompletedMatchingPairs(pairs, completedAttempt.cardIndices);
+            const { attempt } = await apiRequest(
+                `/study-materials/matching-type/notebooks/${encodeURIComponent(notebook.id)}/attempts`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({
+                        attemptId: completedAttempt.attemptId,
+                        elapsedSeconds: completedAttempt.elapsedSeconds,
+                        attempts: completedAttempt.attempts,
+                        noteId,
+                        pairs: completedPairs,
+                    }),
+                }
+            );
+            savedAttemptIdRef.current = completedAttempt.attemptId;
+            setHistory((current) => [
+                attempt,
+                ...current.filter((entry) => entry.attemptId !== completedAttempt.attemptId),
+            ]);
+            toast.success("Matching Type attempt saved.");
+        } catch (saveAttemptError) {
+            setSaveError(saveAttemptError.message);
+            toast.error(saveAttemptError.message);
+        } finally {
+            saveInFlightRef.current = false;
+            setSavingAttempt(false);
+        }
+    }, [apiRequest, noteId, notebook, pairs]);
+
+    const retrySave = () => {
+        void saveCompletedAttempt(pendingAttemptRef.current);
+    };
+
+    useEffect(() => {
+        if (!activeRound) return undefined;
+        const timer = window.setInterval(() => setNow(currentTimestamp()), 1000);
+        const warnBeforeUnload = (event) => {
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", warnBeforeUnload);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("beforeunload", warnBeforeUnload);
+        };
+    }, [activeRound]);
 
     useEffect(() => () => {
         if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
     }, []);
 
+    useDialogFocus(leaveDialogRef, () => blocker.reset?.(), false, blocker.state === "blocked");
+    useDialogFocus(restartDialogRef, () => setRestartConfirmOpen(false), false, restartConfirmOpen);
+
     const checkPair = (termIndex, definitionIndex) => {
-        setAttempts((count) => count + 1);
+        const checkedAt = currentTimestamp();
+        const updatedAttempts = attempts + 1;
+        setAttempts(updatedAttempts);
+        setNow(checkedAt);
         setSelectedTerm(null);
         setSelectedDefinition(null);
         if (termIndex === definitionIndex) {
-            setMatchedPairs((current) => new Set([...current, termIndex]));
-            setFeedback("Correct match!");
+            const completedCardIndices = [...matchedPairs, termIndex];
+            setMatchedPairs(new Set(completedCardIndices));
+            if (round && completedCardIndices.length === round.terms.length) {
+                const completedAttempt = {
+                    attemptId,
+                    cardIndices: completedCardIndices,
+                    elapsedSeconds: Math.max(0, Math.floor((checkedAt - startedAt) / 1000)),
+                    attempts: updatedAttempts,
+                };
+                pendingAttemptRef.current = completedAttempt;
+                void saveCompletedAttempt(completedAttempt);
+            }
             return;
         }
         setWrongPair({ termIndex, definitionIndex });
-        setFeedback("Not a match. Try another pair.");
         wrongTimerRef.current = window.setTimeout(() => {
             setWrongPair(null);
-            setSelectedTerm(null);
-            setSelectedDefinition(null);
         }, 800);
     };
 
@@ -146,136 +412,179 @@ export default function MatchingTypePage() {
         setSelectedDefinition((current) => current === cardIndex ? null : cardIndex);
     };
 
-    const cardClassName = (cardIndex, side) => {
-        const matched = matchedPairs.has(cardIndex);
-        const incorrect = wrongPair?.[side === "term" ? "termIndex" : "definitionIndex"] === cardIndex;
-        const selected = side === "term" ? selectedTerm === cardIndex : selectedDefinition === cardIndex;
-        if (matched) return `${styles.greenBorder} bg-green-500/10`;
-        if (incorrect) return `${styles.redBorder} bg-red-500/10`;
-        if (selected) return `${styles.blueBorder} bg-blue-500/10`;
-        return `${styles.border} ${styles.secondaryBgHover}`;
+    const retryGeneration = () => {
+        if (notebook && selectedNote) {
+            void processNotebookNotes([selectedNote], generationRunRef.current, notebook.id);
+        }
     };
+
+    const progressPercent = generationProgress.totalBatches
+        ? Math.floor((generationProgress.completedBatches / generationProgress.totalBatches) * 100)
+        : 0;
 
     return (
         <div className={`study-tools-motion mx-auto w-full max-w-7xl space-y-6 ${styles.primaryText}`}>
-            <header className="space-y-4">
-                <div className={`flex flex-wrap items-start justify-between gap-3 border-b pb-5 ${styles.border}`}>
-                    <div>
-                        <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">Matching Type</h1>
-                        <p className={`mt-2 max-w-2xl text-sm ${styles.secondaryText}`}>
-                            Match each term from your flashcards with its saved definition.
-                        </p>
-                    </div>
-                    <Link to="/flashcards" className={`rounded-lg border px-3 py-2 text-sm ${styles.border} ${styles.buttonFrost}`}>
-                        Flashcards
-                    </Link>
-                </div>
-                <StudyModeNav activeMode="matching-type" materialId={material?.id || materialId} styles={styles} />
+            <header className={`mb-6 border-b pb-6 ${styles.border}`}>
+                <h1 className={styles.pageHeaderText}>Matching Type</h1>
+                <p className={styles.pageSubheadText}>
+                    Choose a notebook and a note. Each round uses only that note.
+                </p>
             </header>
 
-            {loading && <p role="status" className={styles.secondaryText}>Loading flashcards...</p>}
-            {error && <p role="alert" className={`rounded-lg border p-4 text-sm ${styles.studyDanger}`}>{error}</p>}
-
-            {!materialId && !loading && !error && (
-                <section className={`rounded-xl border p-4 sm:p-5 ${styles.border} ${styles.secondaryBg}`} aria-labelledby="matching-decks-heading">
-                    <h2 id="matching-decks-heading" className="text-lg font-semibold">Choose a flashcard deck</h2>
-                    {materials.length ? (
-                        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                            {materials.map((deck) => {
-                                const available = buildMatchingPairs(deck.cards || []).length;
-                                return (
-                                    <li key={deck.id} className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${styles.border}`}>
-                                        <div className="min-w-0">
-                                            <h3 className="truncate text-sm font-semibold">{deck.title}</h3>
-                                            <p className={`mt-1 text-xs ${styles.secondaryText}`}>{available} matching pairs</p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            disabled={available < 2}
-                                            onClick={() => navigate(`/matching-type/${encodeURIComponent(deck.id)}`)}
-                                            className={`min-h-10 shrink-0 rounded-lg px-3 text-sm ${styles.buttonPrimary} disabled:opacity-50`}
-                                        >
-                                            Open
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    ) : (
-                        <p className={`mt-3 text-sm ${styles.secondaryText}`}>
-                            Create a flashcard deck in <Link to="/flashcards" className={styles.blueText}>Flashcards</Link> to get started.
-                        </p>
-                    )}
-                </section>
+            {loading && <p role="status" className={styles.secondaryText}>Loading notebooks...</p>}
+            {error && (
+                <button
+                    type="button"
+                    onClick={() => navigate(0)}
+                    className={`min-h-11 rounded-lg px-4 text-sm font-medium ${styles.buttonFrost}`}
+                >
+                    Retry loading Matching Type
+                </button>
             )}
 
-            {material && (
-                <section className={`rounded-2xl border p-4 sm:p-6 ${styles.border} ${styles.secondaryBg}`} aria-label="Matching exercise">
-                    <h2 className="text-lg font-semibold">{material.title}</h2>
-                    {round ? (
-                        <>
-                            <div className={`mt-4 grid grid-cols-3 gap-2 rounded-xl border p-3 text-center sm:gap-4 sm:p-4 ${styles.border}`}>
-                                <div>
-                                    <p className={`text-xs ${styles.secondaryText}`}>Score</p>
-                                    <p className="mt-1 text-lg font-semibold">{matchedPairs.size}/{round.terms.length}</p>
-                                </div>
-                                <div>
-                                    <p className={`text-xs ${styles.secondaryText}`}>Time</p>
-                                    <p className="mt-1 text-lg font-semibold">{formatTime(elapsedSeconds)}</p>
-                                </div>
-                                <div>
-                                    <p className={`text-xs ${styles.secondaryText}`}>Attempts</p>
-                                    <p className="mt-1 text-lg font-semibold">{attempts}</p>
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center justify-between gap-3">
-                                <p className={`text-sm ${styles.secondaryText}`}>Select one term and one definition to check a match.</p>
-                                <button
-                                    type="button"
-                                    onClick={startRound}
-                                    aria-label="Shuffle and restart matching"
-                                    title="Shuffle and restart"
-                                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${styles.border} ${styles.buttonFrost}`}
-                                >
-                                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                            </div>
-                            <p role="status" aria-live="polite" className={`mt-2 text-sm ${styles.secondaryText}`}>
-                                {roundComplete ? "All terms matched!" : feedback}
-                            </p>
-                            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Shuffled terms and definitions">
-                                {displayCards.map((card) => {
-                                    const isTerm = card.cardType === "term";
-                                    const side = isTerm ? "term" : "definition";
-                                    const selected = isTerm ? selectedTerm === card.cardIndex : selectedDefinition === card.cardIndex;
-                                    return (
-                                        <MatchingCard
-                                            key={`${card.cardType}-${card.cardIndex}`}
-                                            card={card}
-                                            selected={selected}
-                                            disabled={matchedPairs.has(card.cardIndex) || Boolean(wrongPair) || roundComplete}
-                                            onSelect={() => isTerm ? chooseTerm(card.cardIndex) : chooseDefinition(card.cardIndex)}
-                                            className={cardClassName(card.cardIndex, side)}
-                                            styles={styles}
-                                        />
-                                    );
-                                })}
-                            </div>
-                            {roundComplete && (
-                                <div className={`mt-4 rounded-xl border p-4 text-center ${styles.greenBorder} bg-green-500/10`}>
-                                    <p className="font-semibold">You matched all {round.terms.length} pairs in {attempts} attempts.</p>
-                                    <button type="button" onClick={startRound} className={`mt-3 min-h-10 rounded-lg px-4 text-sm ${styles.buttonPrimary}`}>
-                                        Shuffle and play again
-                                    </button>
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <p className={`mt-2 text-sm ${styles.secondaryText}`}>
-                            This deck needs at least two term-definition flashcards. Open-ended prompts are not used as matching terms.
+            {!notebookId && !loading && !error && (
+                <NotebookNotePicker
+                    notebooks={notebooks}
+                    selectedNotebook={null}
+                    notes={[]}
+                    onSelectNotebook={(item) => navigate(`/matching-type/${encodeURIComponent(item.id)}`)}
+                    headerAction={<MatchingTypeHistory attempts={history} styles={styles} />}
+                    emptyMessage="You don’t have any notebooks yet. Create a notebook and add notes to begin."
+                    styles={styles}
+                />
+            )}
+
+            {notebook && !loading && !error && !noteId && (
+                <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(320px,0.48fr)_minmax(0,1fr)]">
+                    <aside className={`rounded-xl border p-6 ${styles.border} ${styles.secondaryBg}`}>
+                        <MatchingNotebookNotes
+                            notebook={notebook}
+                            notes={notes}
+                            attempts={history}
+                            onSelectNote={(item) => navigate(`/matching-type/${encodeURIComponent(notebook.id)}/${encodeURIComponent(item.id)}`)}
+                            onBack={() => navigate("/matching-type")}
+                            styles={styles}
+                        />
+                    </aside>
+                    <main
+                        aria-label="Matching Type workspace"
+                        className={`flex min-h-80 items-center justify-center rounded-2xl border border-dashed p-6 text-center ${styles.border} ${styles.secondaryBg}`}
+                    >
+                        <p className={styles.secondaryText}>
+                            Choose a note from the list to open its Matching Type workspace.
                         </p>
-                    )}
-                </section>
+                    </main>
+                </div>
+            )}
+
+            {notebook && selectedNote && !loading && !error && (
+                <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(280px,0.42fr)_minmax(0,1fr)]">
+                    <aside className={`space-y-4 rounded-xl border p-6 lg:sticky lg:top-4 ${styles.border} ${styles.secondaryBg}`}>
+                        <div className={`flex items-center justify-between gap-2 border-b pb-4 ${styles.border}`}>
+                            <Link
+                                to={`/matching-type/${encodeURIComponent(notebookId)}`}
+                                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold ${styles.buttonFrost} ${styles.studyFocusRing}`}
+                            >
+                                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                                Back
+                            </Link>
+                            <MatchingTypeHistory
+                                attempts={noteHistory}
+                                styles={styles}
+                                notebookTitle={notebook.name || notebook.title}
+                                noteTitle={selectedNote.title}
+                                compactButton
+                            />
+                        </div>
+                        <MatchingNotebookPanel
+                            note={selectedNote}
+                            pairCount={generationStatus === "processing" ? generationProgress.pairCount : pairs.length}
+                            generationStatus={generationStatus}
+                            generationProgress={generationProgress}
+                            generationError={generationError}
+                            progressPercent={progressPercent}
+                            onRetryGeneration={retryGeneration}
+                            gameStats={round ? {
+                                matched: matchedPairs.size,
+                                total: round.terms.length,
+                                elapsedSeconds,
+                                attempts,
+                            } : null}
+                            activeRound={activeRound}
+                            onRestart={requestRestart}
+                            readyToStart={readyToStart}
+                            countdown={countdown}
+                            onStart={() => setCountdown(3)}
+                            onCancel={cancelLaunch}
+                            styles={styles}
+                        />
+                    </aside>
+                    <main className="min-w-0 space-y-4">
+                        {round && currentSection ? (
+                            <MatchingRoundBoard
+                                currentSection={currentSection}
+                                currentSectionComplete={currentSectionComplete}
+                                matchedPairs={matchedPairs}
+                                totalPairs={round.terms.length}
+                                attemptId={attemptId}
+                                selectedTerm={selectedTerm}
+                                selectedDefinition={selectedDefinition}
+                                wrongPair={wrongPair}
+                                roundComplete={roundComplete}
+                                attempts={attempts}
+                                elapsedSeconds={elapsedSeconds}
+                                savingAttempt={savingAttempt}
+                                saveError={saveError}
+                                onSelectTerm={chooseTerm}
+                                onSelectDefinition={chooseDefinition}
+                                onRetrySave={retrySave}
+                                onPlayAgain={startRound}
+                                styles={styles}
+                            />
+                        ) : (
+                            <section className={`flex min-h-80 items-center justify-center rounded-2xl border border-dashed p-6 text-center ${styles.border} ${styles.secondaryBg}`}>
+                                <p className={`text-sm ${styles.secondaryText}`}>
+                                    {generationStatus === "processing"
+                                        ? `Preparing matching pairs from ${selectedNote.title}…`
+                                        : generationError
+                                            ? "Retry processing from the note panel to continue."
+                                            : readyToStart
+                                                ? "Start matching from the note panel when you’re ready."
+                                                : "Your matching board will appear here."}
+                                </p>
+                            </section>
+                        )}
+                    </main>
+                </div>
+            )}
+
+            {blocker.state === "blocked" && (
+                <MatchingConfirmationDialog
+                    dialogRef={leaveDialogRef}
+                    titleId="leave-matching-title"
+                    descriptionId="leave-matching-description"
+                    title="Leave this matching round?"
+                    description="Your unfinished round will be discarded and will not be recorded in history."
+                    cancelLabel="Cancel"
+                    confirmLabel="Discard & Leave"
+                    onCancel={() => blocker.reset?.()}
+                    onConfirm={() => blocker.proceed?.()}
+                    styles={styles}
+                />
+            )}
+            {restartConfirmOpen && (
+                <MatchingConfirmationDialog
+                    dialogRef={restartDialogRef}
+                    titleId="restart-matching-title"
+                    descriptionId="restart-matching-description"
+                    title="Restart this round?"
+                    description="Your current progress will be discarded and this unfinished round will not be added to history."
+                    cancelLabel="Keep playing"
+                    confirmLabel="Restart round"
+                    onCancel={() => setRestartConfirmOpen(false)}
+                    onConfirm={startRound}
+                    styles={styles}
+                />
             )}
         </div>
     );

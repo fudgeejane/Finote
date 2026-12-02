@@ -4,6 +4,8 @@ const Notebook = require("../models/Notebook");
 const Note = require("../models/Note");
 const StudyMaterial = require("../models/StudyMaterial");
 const StudyProgress = require("../models/StudyProgress");
+const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
+const NotebookMatchingBatch = require("../models/NotebookMatchingBatch");
 const { createNotification } = require("../services/NotificationService");
 const AIStudyTools = require("../services/AIStudyTools");
 const uniqueName = require("../utils/uniqueName");
@@ -643,6 +645,350 @@ async function readRecallRushHistory(req, res) {
   return res.json({ attempts: history });
 }
 
+async function readMatchingTypeHistory(req, res) {
+  const { materialId, notebookId } = req.query;
+  if (materialId !== undefined && notebookId !== undefined) {
+    return res.status(400).json({ error: "Choose a notebook or deck history, not both." });
+  }
+  let selectedNotebook = null;
+  if (notebookId !== undefined) {
+    if (!mongoose.isValidObjectId(notebookId)) {
+      return res.status(400).json({ error: "Notebook ID is invalid." });
+    }
+    selectedNotebook = await Notebook.findOne({
+      _id: notebookId,
+      user: req.user._id,
+    }).select("_id");
+    if (!selectedNotebook) return res.status(404).json({ error: "Notebook not found." });
+  }
+  if (materialId !== undefined) {
+    if (!mongoose.isValidObjectId(materialId)) {
+      return res.status(400).json({ error: "Flashcard deck ID is invalid." });
+    }
+    const material = await StudyMaterial.findOne({
+      _id: materialId,
+      user: req.user._id,
+      type: "flashcards",
+    }).select("_id");
+    if (!material) return res.status(404).json({ error: "Flashcard set not found." });
+  }
+
+  let notebookAttempts = [];
+  if (materialId === undefined) {
+    const notebookProgressRecords = await NotebookMatchingProgress.find({
+        user: req.user._id,
+        ...(selectedNotebook ? { notebook: selectedNotebook._id } : {}),
+      })
+        .populate({ path: "notebook", select: "name" })
+        .lean();
+    notebookAttempts = notebookProgressRecords.flatMap((record) =>
+      record.notebook
+        ? (record.attempts || []).map((attempt) => ({
+            ...attempt,
+            notebookId: String(record.notebook._id),
+            notebookTitle: record.notebook.name,
+          }))
+        : []
+    );
+  }
+
+  const legacyFilter = {
+    user: req.user._id,
+    matchingAttempts: { $exists: true, $ne: [] },
+  };
+  if (materialId !== undefined) legacyFilter.material = materialId;
+  const progressRecords = await StudyProgress.find(legacyFilter)
+    .populate({
+      path: "material",
+      select: "title type sourceNotebook",
+      match: { type: "flashcards" },
+      populate: { path: "sourceNotebook", select: "name" },
+    })
+    .lean();
+  const legacyAttempts = progressRecords.flatMap((record) => {
+    if (!record.material || (
+      selectedNotebook &&
+      String(record.material.sourceNotebook?._id) !== String(selectedNotebook._id)
+    )) return [];
+    return (record.matchingAttempts || []).map((attempt) => ({
+      ...attempt,
+      materialId: String(record.material._id),
+      materialTitle: record.material.title,
+      notebookId: String(record.material.sourceNotebook?._id || ""),
+      notebookTitle: record.material.sourceNotebook?.name || "",
+    }));
+  });
+  const attempts = [...notebookAttempts, ...legacyAttempts];
+  attempts.sort((first, second) => new Date(second.completedAt) - new Date(first.completedAt));
+  return res.json({ attempts });
+}
+
+async function getNotebookMatchingManifest(req, res) {
+  if (!mongoose.isValidObjectId(req.params.notebookId)) {
+    return res.status(400).json({ error: "Notebook ID is invalid." });
+  }
+  try {
+    const notebook = await Notebook.findOne({
+      _id: req.params.notebookId,
+      user: req.user._id,
+    }).select("_id name");
+    if (!notebook) return res.status(404).json({ error: "Notebook not found." });
+    const notes = await Note.find({
+      user: req.user._id,
+      notebook: notebook._id,
+    })
+      .sort({ updatedAt: -1 })
+      .select("_id title updatedAt content")
+      .lean();
+    return res.json({
+      notebook: { id: String(notebook._id), name: notebook.name },
+      notes: notes.map((note) => ({
+        id: String(note._id),
+        title: note.title || "Untitled note",
+        updatedAt: note.updatedAt,
+        batchCount: AIStudyTools.getGlossaryBatchCount(note.content),
+      })),
+    });
+  } catch (error) {
+    return handleError(res, error, "load notebook Matching Type batches");
+  }
+}
+
+async function generateNotebookMatchingBatch(req, res) {
+  const { notebookId, noteId } = req.params;
+  if (!mongoose.isValidObjectId(notebookId) || !mongoose.isValidObjectId(noteId)) {
+    return res.status(400).json({ error: "Notebook or note ID is invalid." });
+  }
+  if (!/^\d+$/.test(req.params.batchIndex)) {
+    return res.status(400).json({ error: "Matching Type content batch is invalid." });
+  }
+  const batchIndex = Number(req.params.batchIndex);
+  if (!Number.isSafeInteger(batchIndex)) {
+    return res.status(400).json({ error: "Matching Type content batch is invalid." });
+  }
+  const note = await Note.findOne({
+    _id: noteId,
+    notebook: notebookId,
+    user: req.user._id,
+  })
+    .select("title content updatedAt")
+    .lean();
+  if (!note) return res.status(404).json({ error: "Note not found in this notebook." });
+  try {
+    const batchFilter = {
+      user: req.user._id,
+      notebook: notebookId,
+      note: note._id,
+      noteUpdatedAt: note.updatedAt,
+      batchIndex,
+    };
+    await NotebookMatchingBatch.deleteMany({
+      user: req.user._id,
+      notebook: notebookId,
+      note: note._id,
+      noteUpdatedAt: { $ne: note.updatedAt },
+    });
+    let cachedBatch = await NotebookMatchingBatch.findOne(batchFilter)
+      .select("entries")
+      .lean();
+    if (!cachedBatch) {
+      const { entries } = await AIStudyTools.generateGlossaryBatch({
+        title: note.title,
+        content: note.content,
+        batchIndex,
+      });
+      try {
+        await NotebookMatchingBatch.updateOne(
+          batchFilter,
+          { $setOnInsert: { ...batchFilter, entries } },
+          { upsert: true }
+        );
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+      cachedBatch = await NotebookMatchingBatch.findOne(batchFilter)
+        .select("entries")
+        .lean();
+    }
+    if (!cachedBatch) throw new Error("Generated Matching Type batch could not be cached.");
+    return res.json({ batch: { batchIndex, entries: cachedBatch.entries } });
+  } catch (error) {
+    return handleError(res, error, "generate notebook Matching Type pairs");
+  }
+}
+
+async function saveNotebookMatchingAttempt(req, res) {
+  if (!mongoose.isValidObjectId(req.params.notebookId)) {
+    return res.status(400).json({ error: "Notebook ID is invalid." });
+  }
+  const notebook = await Notebook.findOne({
+    _id: req.params.notebookId,
+    user: req.user._id,
+  }).select("_id name");
+  if (!notebook) return res.status(404).json({ error: "Notebook not found." });
+
+  const body = req.body;
+  if (
+    !body ||
+    Object.keys(body).some((key) => !["attemptId", "noteId", "elapsedSeconds", "attempts", "pairs"].includes(key)) ||
+    typeof body.attemptId !== "string" ||
+    !/^[\w-]{1,100}$/.test(body.attemptId) ||
+    typeof body.noteId !== "string" ||
+    !mongoose.isValidObjectId(body.noteId) ||
+    !Number.isInteger(body.elapsedSeconds) ||
+    body.elapsedSeconds < 0 ||
+    body.elapsedSeconds > 86400 ||
+    !Number.isInteger(body.attempts) ||
+    body.attempts < 2 ||
+    body.attempts > 100000 ||
+    !Array.isArray(body.pairs) ||
+    body.pairs.length < 2 ||
+    body.pairs.length > 1000 ||
+    body.attempts < body.pairs.length ||
+    body.pairs.some((pair, index) =>
+      !pair ||
+      typeof pair !== "object" ||
+      Array.isArray(pair) ||
+      Object.keys(pair).some((key) => !["cardIndex", "term", "definition"].includes(key)) ||
+      pair.cardIndex !== index ||
+      typeof pair.term !== "string" ||
+      !pair.term.trim() ||
+      pair.term.length > 5000 ||
+      typeof pair.definition !== "string" ||
+      !pair.definition.trim() ||
+      pair.definition.length > 5000
+    )
+  ) {
+    return res.status(400).json({ error: "Completed Matching Type attempt is invalid." });
+  }
+  const note = await Note.findOne({
+    _id: body.noteId,
+    notebook: notebook._id,
+    user: req.user._id,
+  }).select("_id title");
+  if (!note) return res.status(404).json({ error: "Note not found in this notebook." });
+  const attempt = {
+    attemptId: body.attemptId,
+    noteId: String(note._id),
+    noteTitle: note.title || "Untitled note",
+    completedAt: new Date(),
+    elapsedSeconds: body.elapsedSeconds,
+    attempts: body.attempts,
+    matchedPairs: body.pairs.map(({ cardIndex, term, definition }) => ({
+      cardIndex,
+      term: term.trim(),
+      definition: definition.trim(),
+    })),
+    totalPairs: body.pairs.length,
+    accuracy: Math.round((body.pairs.length / body.attempts) * 100),
+  };
+  const filter = { user: req.user._id, notebook: notebook._id };
+  try {
+    await NotebookMatchingProgress.updateOne(
+      filter,
+      { $setOnInsert: { user: req.user._id, notebook: notebook._id } },
+      { upsert: true }
+    );
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
+  await NotebookMatchingProgress.updateOne(
+    { ...filter, "attempts.attemptId": { $ne: attempt.attemptId } },
+    { $push: { attempts: { $each: [attempt], $slice: -100 } } }
+  );
+  const progress = await NotebookMatchingProgress.findOne(filter).lean();
+  const savedAttempt = progress.attempts.find(
+    (entry) => entry.attemptId === attempt.attemptId
+  );
+  return res.status(201).json({
+    attempt: {
+      ...savedAttempt,
+      notebookId: String(notebook._id),
+      notebookTitle: notebook.name,
+    },
+  });
+}
+
+async function saveMatchingTypeAttempt(req, res) {
+  if (!mongoose.isValidObjectId(req.params.materialId)) {
+    return res.status(400).json({ error: "Flashcard deck ID is invalid." });
+  }
+  const material = await StudyMaterial.findOne({
+    _id: req.params.materialId,
+    user: req.user._id,
+    type: "flashcards",
+  }).select("_id cards");
+  if (!material) return res.status(404).json({ error: "Flashcard set not found." });
+
+  const body = req.body;
+  if (
+    !body ||
+    Object.keys(body).some((key) => !["attemptId", "elapsedSeconds", "attempts", "pairs"].includes(key)) ||
+    typeof body.attemptId !== "string" ||
+    !/^[\w-]{1,100}$/.test(body.attemptId) ||
+    !Number.isInteger(body.elapsedSeconds) ||
+    body.elapsedSeconds < 0 ||
+    body.elapsedSeconds > 86400 ||
+    !Number.isInteger(body.attempts) ||
+    body.attempts < 2 ||
+    body.attempts > 10000 ||
+    !Array.isArray(body.pairs) ||
+    body.pairs.length < 2 ||
+    body.pairs.length > 100 ||
+    body.attempts < body.pairs.length ||
+    body.pairs.some((pair) =>
+      !pair ||
+      typeof pair !== "object" ||
+      Array.isArray(pair) ||
+      Object.keys(pair).some((key) => !["cardIndex", "term", "definition"].includes(key)) ||
+      !Number.isInteger(pair.cardIndex) ||
+      pair.cardIndex < 0 ||
+      pair.cardIndex >= material.cards.length ||
+      typeof pair.term !== "string" ||
+      !pair.term.trim() ||
+      pair.term.length > 5000 ||
+      typeof pair.definition !== "string" ||
+      !pair.definition.trim() ||
+      pair.definition.length > 5000
+    ) ||
+    new Set(body.pairs.map((pair) => pair.cardIndex)).size !== body.pairs.length
+  ) {
+    return res.status(400).json({ error: "Completed Matching Type attempt is invalid." });
+  }
+  const attempt = {
+    attemptId: body.attemptId,
+    completedAt: new Date(),
+    elapsedSeconds: body.elapsedSeconds,
+    attempts: body.attempts,
+    matchedPairs: body.pairs.map((pair) => ({
+      cardIndex: pair.cardIndex,
+      term: pair.term.trim(),
+      definition: pair.definition.trim(),
+    })),
+    totalPairs: body.pairs.length,
+    accuracy: Math.round((body.pairs.length / body.attempts) * 100),
+  };
+  const filter = { user: req.user._id, material: material._id };
+  try {
+    await StudyProgress.updateOne(
+      filter,
+      { $setOnInsert: { user: req.user._id, material: material._id } },
+      { upsert: true }
+    );
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
+  await StudyProgress.updateOne(
+    { ...filter, "matchingAttempts.attemptId": { $ne: attempt.attemptId } },
+    { $push: { matchingAttempts: { $each: [attempt], $slice: -100 } } }
+  );
+  const progress = await StudyProgress.findOne(filter).lean();
+  const savedAttempt = progress.matchingAttempts.find(
+    (entry) => entry.attemptId === attempt.attemptId
+  );
+  return res.status(201).json({ attempt: savedAttempt });
+}
+
 async function readRecallRushAttempts(req, res) {
   if (!mongoose.isValidObjectId(req.params.materialId)) {
     return res.status(400).json({ error: "Study material ID is invalid." });
@@ -942,4 +1288,4 @@ async function createMissedFlashcards(req, res) {
   return res.status(201).json({ material: serializeMaterial(material) });
 }
 
-module.exports = { generate, formatNote, generateStudyGuide, generateNoteGlossary, getFocusConcepts, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards };
+module.exports = { generate, formatNote, generateStudyGuide, generateNoteGlossary, getFocusConcepts, getById, list, remove, update, readProgress, saveProgress, saveAttempt, completeFlashcardSession, readRecallRushHistory, readRecallRushAttempts, gradeRecallRushAnswer, saveRecallRushAttempt, createMissedFlashcards, readMatchingTypeHistory, saveMatchingTypeAttempt, saveNotebookMatchingAttempt, getNotebookMatchingManifest, generateNotebookMatchingBatch };

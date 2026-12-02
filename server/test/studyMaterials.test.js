@@ -10,6 +10,8 @@ const Notebook = require("../models/Notebook");
 const Note = require("../models/Note");
 const StudyMaterial = require("../models/StudyMaterial");
 const StudyProgress = require("../models/StudyProgress");
+const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
+const NotebookMatchingBatch = require("../models/NotebookMatchingBatch");
 const AIStudyTools = require("../services/AIStudyTools");
 const StudyMaterialRoutes = require("../routes/StudyMaterialRoutes");
 
@@ -28,6 +30,7 @@ const originalGenerate = AIStudyTools.generateStudyMaterial;
 const originalGenerateGlossary = AIStudyTools.generateGlossary;
 const originalGenerateStudyGuide = AIStudyTools.generateStudyGuide;
 const originalEvaluateRecallAnswer = AIStudyTools.evaluateRecallAnswer;
+const originalGenerateGlossaryBatch = AIStudyTools.generateGlossaryBatch;
 
 async function createUser(email) {
   return User.create({
@@ -77,6 +80,8 @@ before(async () => {
     Notebook.init(),
     Note.init(),
     StudyMaterial.init(),
+    NotebookMatchingProgress.init(),
+    NotebookMatchingBatch.init(),
   ]);
 
   const app = express();
@@ -92,8 +97,11 @@ beforeEach(async () => {
   AIStudyTools.generateGlossary = originalGenerateGlossary;
   AIStudyTools.generateStudyGuide = originalGenerateStudyGuide;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
+  AIStudyTools.generateGlossaryBatch = originalGenerateGlossaryBatch;
   await StudyMaterial.deleteMany({});
   await StudyProgress.deleteMany({});
+  await NotebookMatchingProgress.deleteMany({});
+  await NotebookMatchingBatch.deleteMany({});
   await Note.deleteMany({});
   await Notebook.deleteMany({});
   await User.deleteMany({});
@@ -115,6 +123,7 @@ afterEach(() => {
   AIStudyTools.generateGlossary = originalGenerateGlossary;
   AIStudyTools.generateStudyGuide = originalGenerateStudyGuide;
   AIStudyTools.evaluateRecallAnswer = originalEvaluateRecallAnswer;
+  AIStudyTools.generateGlossaryBatch = originalGenerateGlossaryBatch;
 });
 
 after(async () => {
@@ -434,6 +443,188 @@ test("stores Recall Rush attempts with server-graded answers and owner-scoped hi
   assert.equal(unfinished.body.attempt.answers.length, 1);
   const historyAfterUnfinished = await request("/api/study-materials/recall-rush/history", firstToken);
   assert.equal(historyAfterUnfinished.body.attempts.some((attempt) => attempt.sessionId === unfinishedBody.sessionId), true);
+});
+
+test("stores completed Matching Type attempts in owner-scoped deck and global history", async () => {
+  const deck = await StudyMaterial.create({
+    user: firstUser._id,
+    type: "flashcards",
+    title: "Cell cards",
+    sourceNotebook: notebook._id,
+    sourceNotes: [{ note: firstNote._id, title: firstNote.title }],
+    cards: [
+      { question: "What are cells?", answer: "The basic units of life." },
+      { question: "What is DNA?", answer: "Genetic material." },
+    ],
+  });
+  const attemptBody = {
+    attemptId: "matching-test-1",
+    elapsedSeconds: 42,
+    attempts: 3,
+    pairs: [
+      { cardIndex: 0, term: "cells", definition: "The basic units of life." },
+      { cardIndex: 1, term: "DNA", definition: "Genetic material." },
+    ],
+  };
+  const saved = await request(`/api/study-materials/${deck.id}/matching-type-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(attemptBody),
+  });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.attempt.totalPairs, 2);
+  assert.equal(saved.body.attempt.accuracy, 67);
+  assert.equal(saved.body.attempt.attempts, 3);
+
+  const repeated = await request(`/api/study-materials/${deck.id}/matching-type-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(attemptBody),
+  });
+  const globalHistory = await request("/api/study-materials/matching-type/history", firstToken);
+  const deckHistory = await request(`/api/study-materials/matching-type/history?materialId=${deck.id}`, firstToken);
+  const otherHistory = await request("/api/study-materials/matching-type/history", secondToken);
+  assert.equal(repeated.body.attempt.attemptId, "matching-test-1");
+  assert.equal(globalHistory.body.attempts.length, 1);
+  assert.equal(globalHistory.body.attempts[0].notebookTitle, "Biology");
+  assert.equal(deckHistory.body.attempts.length, 1);
+  assert.equal(otherHistory.body.attempts.length, 0);
+
+  const invalidAttempt = await request(`/api/study-materials/${deck.id}/matching-type-attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({ ...attemptBody, attemptId: "matching-invalid", attempts: 1 }),
+  });
+  assert.equal(invalidAttempt.status, 400);
+});
+
+test("stores notebook Matching Type attempts and scopes history to the notebook owner", async () => {
+  const secondNotebook = await Notebook.create({
+    user: firstUser._id,
+    name: "Chemistry",
+  });
+  const attemptBody = {
+    attemptId: "notebook-matching-1",
+    noteId: String(firstNote._id),
+    elapsedSeconds: 54,
+    attempts: 4,
+    pairs: [
+      { cardIndex: 0, term: "Cell", definition: "Basic unit of life." },
+      { cardIndex: 1, term: "DNA", definition: "Genetic material." },
+    ],
+  };
+  const saved = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/attempts`,
+    firstToken,
+    { method: "POST", body: JSON.stringify(attemptBody) }
+  );
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.attempt.notebookTitle, "Biology");
+  assert.equal(saved.body.attempt.noteId, String(firstNote._id));
+  assert.equal(saved.body.attempt.noteTitle, firstNote.title);
+  assert.equal(saved.body.attempt.accuracy, 50);
+
+  const globalHistory = await request("/api/study-materials/matching-type/history", firstToken);
+  const notebookHistory = await request(
+    `/api/study-materials/matching-type/history?notebookId=${notebook.id}`,
+    firstToken
+  );
+  const emptyNotebookHistory = await request(
+    `/api/study-materials/matching-type/history?notebookId=${secondNotebook.id}`,
+    firstToken
+  );
+  const otherUserHistory = await request("/api/study-materials/matching-type/history", secondToken);
+  assert.equal(globalHistory.body.attempts.length, 1);
+  assert.equal(notebookHistory.body.attempts.length, 1);
+  assert.equal(emptyNotebookHistory.body.attempts.length, 0);
+  assert.equal(otherUserHistory.body.attempts.length, 0);
+
+  const duplicate = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/attempts`,
+    firstToken,
+    { method: "POST", body: JSON.stringify(attemptBody) }
+  );
+  assert.equal(duplicate.body.attempt.attemptId, attemptBody.attemptId);
+  assert.equal((await request("/api/study-materials/matching-type/history", firstToken)).body.attempts.length, 1);
+});
+
+test("caches notebook Matching Type batches until their source note changes", async () => {
+  const longNote = await Note.create({
+    user: firstUser._id,
+    notebook: notebook._id,
+    title: "Long network note",
+    content: `<p>${"Network content. ".repeat(400)}</p>`,
+  });
+  const generatedBatches = [];
+  AIStudyTools.generateGlossaryBatch = async ({ batchIndex }) => {
+    generatedBatches.push(batchIndex);
+    return {
+      entries: [{ term: `Network term ${batchIndex + 1}`, definition: `Definition ${batchIndex + 1}` }],
+      sourceTruncated: false,
+    };
+  };
+  const manifest = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/manifest`,
+    firstToken
+  );
+  assert.equal(manifest.status, 200);
+  const manifestedNote = manifest.body.notes.find((note) => note.id === String(longNote._id));
+  assert.equal(manifestedNote.batchCount, 2);
+
+  const generated = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/notes/${longNote.id}/batches/1`,
+    firstToken,
+    { method: "POST", body: "{}" }
+  );
+  assert.equal(generated.status, 200);
+  assert.equal(generated.body.batch.entries[0].term, "Network term 2");
+  assert.deepEqual(generatedBatches, [1]);
+
+  const cached = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/notes/${longNote.id}/batches/1`,
+    firstToken,
+    { method: "POST", body: "{}" }
+  );
+  assert.equal(cached.status, 200);
+  assert.equal(cached.body.batch.entries[0].term, "Network term 2");
+  assert.deepEqual(generatedBatches, [1]);
+
+  await Note.updateOne(
+    { _id: longNote._id },
+    {
+      $set: {
+        content: `<p>${"Updated network content. ".repeat(400)}</p>`,
+        updatedAt: new Date(longNote.updatedAt.getTime() + 60_000),
+      },
+    },
+    { timestamps: false }
+  );
+  const regenerated = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/notes/${longNote.id}/batches/1`,
+    firstToken,
+    { method: "POST", body: "{}" }
+  );
+  assert.equal(regenerated.status, 200);
+  assert.deepEqual(generatedBatches, [1, 1]);
+
+  const addedNote = await Note.create({
+    user: firstUser._id,
+    notebook: notebook._id,
+    title: "New matching concepts",
+    content: "<p>New source content.</p>",
+  });
+  const addedBatch = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/notes/${addedNote.id}/batches/0`,
+    firstToken,
+    { method: "POST", body: "{}" }
+  );
+  assert.equal(addedBatch.status, 200);
+  assert.deepEqual(generatedBatches, [1, 1, 0]);
+
+  const otherUserBatch = await request(
+    `/api/study-materials/matching-type/notebooks/${notebook.id}/notes/${longNote.id}/batches/0`,
+    secondToken,
+    { method: "POST", body: "{}" }
+  );
+  assert.equal(otherUserBatch.status, 404);
+  assert.deepEqual(generatedBatches, [1, 1, 0]);
 });
 
 test("uses conceptual AI grading and saves the server's grade with the attempt", async () => {

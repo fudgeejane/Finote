@@ -6,7 +6,8 @@ const FREE_MODELS = new Set([
 ]);
 const TIMEOUT_MS = 30000;
 const MAX_RETRY_DELAY_MS = 60000;
-const MAX_RATE_LIMIT_RETRIES = 3;
+const MAX_INLINE_RATE_LIMIT_RETRIES = 1;
+const MAX_INLINE_RATE_LIMIT_DELAY_MS = 10000;
 
 function providerError(message, statusCode = 502, code = "AI_UPSTREAM") {
   const error = new Error(message);
@@ -49,7 +50,7 @@ async function completeChat(messages, options = {}) {
   if (!FREE_MODELS.has(model)) {
     throw providerError("GROQ_MODEL must be a model listed on Groq's Free Plan.", 503, "AI_MODEL_NOT_FREE");
   }
-  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
+  for (let attempt = 0; attempt <= MAX_INLINE_RATE_LIMIT_RETRIES; attempt += 1) {
     let response;
     try {
       response = await fetch(`${baseUrl}/chat/completions`, {
@@ -86,7 +87,10 @@ async function completeChat(messages, options = {}) {
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const delayMs = retryDelay(response, payload);
-      const shouldRetryRateLimit = response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES;
+      const shouldRetryRateLimit =
+        response.status === 429 &&
+        attempt < MAX_INLINE_RATE_LIMIT_RETRIES &&
+        (delayMs === null || delayMs <= MAX_INLINE_RATE_LIMIT_DELAY_MS);
       const shouldRetryTransientFailure = attempt === 0 && [500, 502, 503, 504].includes(response.status);
       if (shouldRetryRateLimit || shouldRetryTransientFailure) {
         await new Promise((resolve) => setTimeout(resolve, delayMs ?? 700));

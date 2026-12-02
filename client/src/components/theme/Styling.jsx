@@ -208,7 +208,7 @@ export default function Styling() {
     // Danger/delete: flat red counterpart to buttonPrimary, same border, transition, press scale and focus ring
     buttonDanger: darkMode
   ? 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 border border-white/10 bg-red-500/20 transition-all duration-200 hover:bg-red-500/30 hover:border-red-500/50 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400'
-  : 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 border border-red-400/30 bg-red-200/50 transition-all duration-200 hover:bg-red-200/80 hover:border-red-400 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600',
+  : 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 border border-red-400/30 bg-red-200/50 text-red-600 transition-all duration-200 hover:bg-red-200/80 hover:border-red-400 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600',
     buttonPurple: `cursor-pointer disabled:cursor-not-allowed text-white disabled:opacity-60 ${darkMode ? 'bg-purple-700 hover:bg-purple-600' : 'bg-purple-600 hover:bg-purple-700'}`,
     // Yellow needs dark text; white on yellow fails contrast in both modes
     buttonYellow: `cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 text-gray-900 ${darkMode ? 'bg-yellow-500 hover:bg-yellow-400' : 'bg-yellow-400 hover:bg-yellow-500'}`,
@@ -272,6 +272,9 @@ export default function Styling() {
       limeBg2Hover: darkMode
       ? 'hover:bg-lime-500/30 hover:border-lime-500/50 cursor-pointer'
       : 'hover:bg-lime-200/80 hover:border-lime-400 cursor-pointer',
+        grayBg2Hover: darkMode
+      ? 'hover:bg-gray-500/40 hover:border-gray-500/50 cursor-pointer'
+      : 'hover:bg-gray-300/80  cursor-pointer',
 
     gamingBg: darkMode
       ? 'bg-gradient-to-r from-purple-700 via-blue-700 to-slate-900'
@@ -358,8 +361,8 @@ export default function Styling() {
 
     // Modal
     modalBg: darkMode ? 'bg-[#1C1C1C] border-[#262626]' : 'bg-[#F7F7F7] border-[#E0E0E0]',
-    modalHeaderText: `${primaryText} text-xl font-bold`,
-    modalSubheadText: `${secondaryText} text-xs mt-1.5`,
-    modalContentText: `${primaryText} text-sm my-6 `,
+    modalHeaderText: `${primaryText} text-xl sm:text-2xl font-bold font-serif`,
+    modalSubheadText: `${secondaryText} text-sm mt-1.5`,
+    modalContentText: `${primaryText} my-6 `,
   };
 }

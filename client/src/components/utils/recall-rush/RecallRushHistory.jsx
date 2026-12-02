@@ -1,7 +1,10 @@
 import { useRef, useState } from "react";
 import { Check, ChevronRight, CircleX, History, X } from "lucide-react";
 import useDialogFocus from "../dialogs/useDialogFocus";
-import { statusLabel } from "./recallRushStatus";
+import {
+    isRecallRushPassing,
+    statusLabel,
+} from "../../../features/recall-rush/recallRushHelpers";
 
 function AttemptSummary({
     attempt,
@@ -11,6 +14,7 @@ function AttemptSummary({
 }) {
     const date = new Date(attempt.completedAt);
     const isCompleted = attempt.status === "completed";
+    const isPassing = isRecallRushPassing(attempt.accuracy);
     return (
         <button
             type="button"
@@ -42,6 +46,9 @@ function AttemptSummary({
                     <span className="mt-2 flex flex-wrap items-center gap-1.5">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${isCompleted ? `${styles.greenBg2} ${styles.greenText}` : `${styles.redBg2} ${styles.redText}`}`}>
                             {statusLabel(attempt.status)}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${isPassing ? `${styles.greenBg2} ${styles.greenText}` : `${styles.redBg2} ${styles.redText}`}`}>
+                            {isPassing ? "Passed" : "Not passed"}
                         </span>
                         {attempt.sourceType === "legacy" && (
                             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles.secondaryBg} ${styles.secondaryText}`}>
@@ -152,7 +159,7 @@ function AttemptDetailModal({ attempt, styles, onClose }) {
     );
 }
 
-export default function RecallRushHistory({ attempts, styles, noteTitle }) {
+export default function RecallRushHistory({ attempts, styles, noteTitle, compactButton = false }) {
     const [open, setOpen] = useState(false);
     const [selectedAttempt, setSelectedAttempt] = useState(null);
     const drawerRef = useRef(null);
@@ -166,15 +173,13 @@ export default function RecallRushHistory({ attempts, styles, noteTitle }) {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium sm:w-auto ${styles.border} ${styles.buttonFrost}`}
+                className={`inline-flex  ${compactButton ? "w-auto" : "w-full sm:w-auto"} shrink-0 items-center justify-center gap-1 rounded-lg border px-4 py-2 text-sm font-medium ${styles.border} ${styles.buttonFrost}`}
                 aria-haspopup="dialog"
                 aria-expanded={open}
             >
                 <History className="h-4 w-4" aria-hidden="true" />
                  History
-                <span className={`rounded-full px-2 py-0.5 text-xs ${styles.secondaryBg} ${styles.secondaryText}`}>
-                    {finishedAttempts.length}
-                </span>
+                
             </button>
             {open && (
                 <div

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Notebook = require("../models/Notebook");
+const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
 const Note = require("../models/Note");
 
 const MAX_NAME_LENGTH = 120;
@@ -173,6 +174,10 @@ async function deleteNotebook(req, res) {
       return res.status(404).json({ error: "Notebook not found." });
     }
     await Note.deleteMany({ notebook: notebook._id });
+    await NotebookMatchingProgress.deleteMany({
+      notebook: notebook._id,
+      user: req.user._id,
+    });
     await notebook.deleteOne();
     return res.status(200).json({ message: "Notebook deleted." });
   } catch (error) {
