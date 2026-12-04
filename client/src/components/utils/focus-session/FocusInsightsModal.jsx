@@ -106,7 +106,7 @@ function NoteInsights({
                 <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{noteTitle}</span>
                     <span className={`mt-1 block text-xs ${styles.secondaryText}`}>
-                        Key concepts, terms, and glossary
+                        Teacher-style explanations, important terms, and glossary
                     </span>
                 </span>
                 <ChevronDown
@@ -265,7 +265,7 @@ export default function FocusInsightsModal({
 
                 <div className="modal-scroll min-h-0 flex-1 overflow-y-auto px-6 py-4">
                     <p className={`mb-4 text-sm leading-relaxed ${styles.secondaryText}`}>
-                        Expand a note to generate source-grounded key concepts, important terms, and glossary definitions.
+                        Finnie will teach the note's main ideas in plain language, explain how or why they work, and define important terms, using examples when the note supports them.
                     </p>
                     {notes.length ? (
                         <ul className="space-y-3">

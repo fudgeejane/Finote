@@ -16,6 +16,7 @@ const FinnieRoutes = require("./routes/FinnieRoutes");
 const NotificationRoutes = require("./routes/NotificationRoutes");
 const SearchRoutes = require("./routes/SearchRoutes");
 const FeedbackRoutes = require("./routes/FeedbackRoutes");
+const LoginHistoryRoutes = require("./routes/LoginHistoryRoutes");
 const { startScheduleReminderWorker } = require("./services/ScheduleReminderService");
 const { startNotificationEmailWorker } = require("./services/NotificationService");
 
@@ -25,6 +26,14 @@ const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const mongoose = require("mongoose");
 const app = express();
+
+if (process.env.TRUST_PROXY_HOPS !== undefined) {
+  const trustedProxyHops = Number(process.env.TRUST_PROXY_HOPS);
+  if (!Number.isSafeInteger(trustedProxyHops) || trustedProxyHops < 0 || trustedProxyHops > 10) {
+    throw new Error("TRUST_PROXY_HOPS must be a whole number from 0 to 10.");
+  }
+  app.set("trust proxy", trustedProxyHops);
+}
 
 app.use(helmet());
 
@@ -133,6 +142,7 @@ app.use("/api/finnie", FinnieRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/search", SearchRoutes);
 app.use("/api/feedback", FeedbackRoutes);
+app.use("/api/login-history", LoginHistoryRoutes);
 
 app.use((error, req, res, next) => {
   if (error.type === "entity.parse.failed") {

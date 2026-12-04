@@ -9,7 +9,7 @@ export function sourcesLabel(sources = []) {
     if (!sources.length) return "";
     const uniqueSources = [...new Map(
         sources.map((source) => {
-            const label = `${source.notebook || "Notebook"} - ${source.title}`;
+            const label = `${source.notebook || "Subject"} - ${source.title}`;
             return [label, label];
         })
     ).values()];

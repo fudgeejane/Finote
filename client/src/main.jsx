@@ -4,16 +4,12 @@ import "./index.css";
 import { DarkModeProvider } from "./components/theme/DarkModeContext";
 import LoadingPage from "./components/pages/LoadingPage";
 import { AuthProvider } from "./auth/AuthContext";
-import { Toaster } from "react-hot-toast";
+import AppToaster from "./components/utils/shared/AppToaster";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <DarkModeProvider>
     <AuthProvider>
-      <Toaster
-        position="top-right"
-        containerStyle={{ zIndex: 11000 }}
-        toastOptions={{ duration: 2000 }}
-      />
+      <AppToaster />
       <LoadingPage />
       <App />
     </AuthProvider>

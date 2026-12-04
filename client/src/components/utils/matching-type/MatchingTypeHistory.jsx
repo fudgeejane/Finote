@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { History, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import useDialogFocus from "../dialogs/useDialogFocus";
+import MatchingReviewModal from "./MatchingReviewModal";
 
 function formatTime(seconds = 0) {
     return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -15,6 +17,7 @@ export default function MatchingTypeHistory({
     compactButton = false,
 }) {
     const [open, setOpen] = useState(false);
+    const [reviewAttempt, setReviewAttempt] = useState(null);
     const drawerRef = useRef(null);
     useDialogFocus(drawerRef, () => setOpen(false), false, open);
 
@@ -25,17 +28,13 @@ export default function MatchingTypeHistory({
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                className={`inline-flex ${compactButton ? "min-h-10 w-auto gap-1" : "min-h-11 gap-2"} shrink-0 items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium ${styles.border} ${styles.buttonFrost} ${styles.studyFocusRing}`}
+                className={`inline-flex min-h-11 ${compactButton ? "w-auto gap-1" : "w-full gap-2 sm:w-auto"} shrink-0 items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium ${styles.border} ${styles.buttonFrost} ${styles.studyFocusRing}`}
             >
                 <History className="h-4 w-4" aria-hidden="true" />
                 History
-                {!compactButton && (
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${styles.secondaryBg} ${styles.secondaryText}`}>
-                        {attempts.length}
-                    </span>
-                )}
+              
             </button>
-            {open && (
+            {open && createPortal(
                 <div className="drawer-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}>
                     <section
                         ref={drawerRef}
@@ -51,7 +50,7 @@ export default function MatchingTypeHistory({
                                     {noteTitle ? `${noteTitle} history` : notebookTitle ? `${notebookTitle} history` : materialTitle ? `${materialTitle} history` : "Matching Type history"}
                                 </h2>
                                 <p className={`mt-1 text-sm ${styles.secondaryText}`}>
-                                    {noteTitle ? "Completed attempts for this note." : notebookTitle ? "Completed attempts for this notebook." : materialTitle ? "Completed attempts for this deck." : "All completed matching attempts."}
+                                    {noteTitle ? "Completed attempts for this note." : notebookTitle ? "Completed attempts for this subject." : materialTitle ? "Completed attempts for this deck." : "All completed matching attempts."}
                                 </p>
                             </div>
                             <button type="button" onClick={() => setOpen(false)} aria-label="Close Matching Type history" className={`shrink-0 rounded-lg p-2 ${styles.secondaryBgHover}`}>
@@ -63,9 +62,33 @@ export default function MatchingTypeHistory({
                                 <ol className="space-y-2">
                                     {attempts.map((attempt) => {
                                         const date = new Date(attempt.completedAt);
+                                        const pairs = Array.isArray(attempt.matchedPairs)
+                                            ? attempt.matchedPairs.filter((pair) =>
+                                                pair &&
+                                                typeof pair.term === "string" &&
+                                                typeof pair.definition === "string"
+                                            )
+                                            : [];
+                                        const openReview = () => {
+                                            if (!pairs.length) return;
+                                            setOpen(false);
+                                            setReviewAttempt({ pairs });
+                                        };
                                         return (
                                             <li key={`${attempt.notebookId || attempt.materialId || "matching"}-${attempt.attemptId}`}>
-                                                <article className={`rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
+                                                <article
+                                                    role={pairs.length ? "button" : undefined}
+                                                    tabIndex={pairs.length ? 0 : undefined}
+                                                    aria-haspopup={pairs.length ? "dialog" : undefined}
+                                                    onClick={openReview}
+                                                    onKeyDown={(event) => {
+                                                        if (pairs.length && (event.key === "Enter" || event.key === " ")) {
+                                                            event.preventDefault();
+                                                            openReview();
+                                                        }
+                                                    }}
+                                                    className={`rounded-xl border p-4 ${styles.border} ${styles.headerBg} ${styles.secondaryBgHover} `}
+                                                >
                                                     <h3 className="truncate font-semibold">{attempt.noteTitle || attempt.notebookTitle || attempt.materialTitle || "Matching Type"}</h3>
                                                     <div className="mt-3 grid grid-cols-2 gap-3">
                                                         <p>
@@ -93,7 +116,15 @@ export default function MatchingTypeHistory({
                             )}
                         </div>
                     </section>
-                </div>
+                </div>,
+                document.body
+            )}
+            {reviewAttempt && (
+                <MatchingReviewModal
+                    pairs={reviewAttempt.pairs}
+                    onClose={() => setReviewAttempt(null)}
+                    styles={styles}
+                />
             )}
         </>
     );

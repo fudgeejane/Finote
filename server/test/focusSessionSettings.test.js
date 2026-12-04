@@ -2,11 +2,15 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { after, before, beforeEach, test } = require("node:test");
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/User");
 const UserRoutes = require("../routes/UserRoutes");
+const {
+  attachTestSession,
+  clearTestSessions,
+  createTestAccessToken,
+} = require("../test-support/authSession");
 
 process.env.JWT_ACCESS_SECRET = "focus-session-settings-test-secret";
 
@@ -19,20 +23,17 @@ let firstToken;
 let secondToken;
 
 async function createUser(email) {
-  return User.create({
+  const user = await User.create({
     email,
     passwordHash: "test-password-hash",
     emailVerifiedAt: new Date(),
     tokenVersion: 0,
   });
+  return attachTestSession(user);
 }
 
 function createToken(user) {
-  return jwt.sign({
-    sub: String(user._id),
-    typ: "access",
-    tokenVersion: user.tokenVersion,
-  }, process.env.JWT_ACCESS_SECRET);
+  return createTestAccessToken(user);
 }
 
 async function request(path, auth, options = {}) {
@@ -59,6 +60,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
+  await clearTestSessions();
   await User.deleteMany({});
   firstUser = await createUser("first-focus@example.test");
   secondUser = await createUser("second-focus@example.test");

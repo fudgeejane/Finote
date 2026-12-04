@@ -76,7 +76,7 @@ export function buildRecallRushNotebooks(notes) {
         } else {
             byId.set(note.notebookId, {
                 id: note.notebookId,
-                name: note.notebookTitle || "Notebook",
+                name: note.notebookTitle || "Subject",
                 noteCount: 1,
                 lastEditedAt: note.updatedAt,
             });

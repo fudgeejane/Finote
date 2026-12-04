@@ -4,9 +4,11 @@ import {
     getCountries,
     parsePhoneNumberFromString,
 } from "libphonenumber-js";
-import { privacySections, terms } from "../../data/legalContent";
+import { legalLastUpdated, privacySections, terms } from "../../data/legalContent";
 import { authRequest, useAuth } from "../../auth/AuthContext";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
+import { canConfirmAccountDeletion } from "./accountDeletion.js";
+import { downloadUserData } from "./dataExport.js";
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 export const countries = getCountries()
@@ -22,12 +24,35 @@ const namePattern = /^[\p{L}\p{M}]+(?:[ '\u2019-][\p{L}\p{M}]+)*$/u;
 const acceptedPictureTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const emptyPasswords = { current: "", next: "", confirm: "" };
 const defaultPreferences = {
-    examResult: { inApp: true, email: true },
     classReminder: { inApp: true, email: true },
     eventReminder: { inApp: true, email: true },
-    accountSecurity: { inApp: true, email: true },
+    announcement: { inApp: true, email: true },
 };
 const emptyFeedback = { type: "suggestion", subject: "", message: "" };
+const sectionByHash = {
+    personal: "profile",
+    notifications: "notifications",
+    account: "account-settings",
+    privacy: "data-privacy",
+    help: "feedback",
+};
+const hashBySection = {
+    profile: "personal",
+    notifications: "notifications",
+    "account-settings": "account",
+    "data-privacy": "privacy",
+    feedback: "help",
+    "terms-of-service": "help",
+    "privacy-policy": "help",
+};
+
+function getSectionFromHash(hash) {
+    return sectionByHash[String(hash || "").replace(/^#/, "")];
+}
+
+function settingsSuccess(message) {
+    toast.success(message, { duration: 2400 });
+}
 
 function getCountryCode(country) {
     return countryCodesByName.get(String(country || "").trim().toLocaleLowerCase("en"));
@@ -42,7 +67,7 @@ function getInitialProfile(user) {
         middleName: user?.middleName || "",
         lastName: user?.lastName || "",
         dateOfBirth: user?.dateOfBirth || "",
-        gender: user?.gender || "",
+        gender: user?.gender || "prefer_not_to_say",
         phoneCountry: country,
         phoneInput: parsedPhone?.formatNational() || phone,
         address: {
@@ -102,34 +127,88 @@ export function useSettings(settingsSections) {
     const location = useLocation();
     const navigate = useNavigate();
     const { user, apiRequest, setUser, signOut } = useAuth();
-    const initialSection = location.state?.section || "profile";
-    const [activeSection, setActiveSection] = useState(initialSection);
-    const [mobileDetailOpen, setMobileDetailOpen] = useState(Boolean(initialSection !== "profile"));
-    const [mobileSettingsNavOpen, setMobileSettingsNavOpen] = useState(() => !location.state?.section);
+    const activeSection =
+        (location.hash === "#help" &&
+        ["terms-of-service", "privacy-policy"].includes(
+            location.state?.settingsSection,
+        )
+            ? location.state.settingsSection
+            : getSectionFromHash(location.hash)) ||
+        location.state?.settingsSection ||
+        location.state?.section ||
+        "profile";
     const [profile, setProfile] = useState(() => getInitialProfile(user));
     const [savingProfile, setSavingProfile] = useState(false);
     const [pictureBusy, setPictureBusy] = useState(false);
     const [passwords, setPasswords] = useState(emptyPasswords);
     const [accountMessage, setAccountMessage] = useState("");
     const [preferences, setPreferences] = useState(defaultPreferences);
+    const [preferencesLoading, setPreferencesLoading] = useState(activeSection === "notifications");
     const [preferencesSaving, setPreferencesSaving] = useState(false);
     const [feedbackForm, setFeedbackForm] = useState(emptyFeedback);
     const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
-    const [feedbackNotice, setFeedbackNotice] = useState(null);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [deletePassword, setDeletePassword] = useState("");
     const [deleteConfirmation, setDeleteConfirmation] = useState("");
     const [deletingAccount, setDeletingAccount] = useState(false);
+    const [exportStatus, setExportStatus] = useState(null);
     const [forgotOpen, setForgotOpen] = useState(false);
     const [forgotStage, setForgotStage] = useState("request");
+    const [forgotEmail, setForgotEmail] = useState("");
+    const [forgotEmailError, setForgotEmailError] = useState("");
     const [forgotCode, setForgotCode] = useState("");
     const [forgotPassword, setForgotPassword] = useState("");
+    const [forgotPasswordConfirm, setForgotPasswordConfirm] = useState("");
     const [forgotBusy, setForgotBusy] = useState(false);
+    const [emailChangeForm, setEmailChangeForm] = useState({
+        newEmail: "",
+        currentPassword: "",
+    });
+    const [emailChangeCode, setEmailChangeCode] = useState("");
+    const [emailChangeDialogOpen, setEmailChangeDialogOpen] = useState(false);
+    const [emailChangeBusy, setEmailChangeBusy] = useState(false);
+    const [emailChangeVerifyBusy, setEmailChangeVerifyBusy] = useState(false);
+    const [emailChangeError, setEmailChangeError] = useState("");
+    const [loginSessions, setLoginSessions] = useState([]);
+    const [sessionsError, setSessionsError] = useState("");
+    const [sessionActionBusy, setSessionActionBusy] = useState("");
+    const [logoutAllDialogOpen, setLogoutAllDialogOpen] = useState(false);
+    const [logoutAllBusy, setLogoutAllBusy] = useState(false);
     const [profileErrors, setProfileErrors] = useState({});
     const [profileFeedback, setProfileFeedback] = useState("");
     const [passwordError, setPasswordError] = useState("");
     const [passwordBusy, setPasswordBusy] = useState(false);
     const [savedPreferences, setSavedPreferences] = useState(null);
+
+    const setActiveSection = (section) => {
+        if (section !== activeSection) {
+            if (section === "notifications") {
+                setPreferencesLoading(true);
+            }
+            if (section === "account-settings") {
+                setSessionsError("");
+            }
+        }
+        const hash = `#${hashBySection[section] || "personal"}`;
+        const currentState =
+            location.state && typeof location.state === "object"
+                ? location.state
+                : {};
+        navigate(`${location.pathname}${location.search}${hash}`, {
+            state: { ...currentState, settingsSection: section },
+        });
+    };
+
+    useEffect(() => {
+        if (location.hash) return;
+        const sectionFromState =
+            location.state?.settingsSection || location.state?.section || "profile";
+        const hash = `#${hashBySection[sectionFromState] || "personal"}`;
+        navigate(`${location.pathname}${location.search}${hash}`, {
+            replace: true,
+            state: location.state,
+        });
+    }, [location.hash, location.pathname, location.search, location.state, navigate]);
 
     useEffect(() => {
         if (activeSection !== "notifications") return;
@@ -141,14 +220,40 @@ export function useSettings(settingsSections) {
                 setSavedPreferences(value);
                 setPreferences(value);
             })
-            .catch(() => toast.error("Could not load notification preferences."));
+            .catch(() => toast.error("Could not load notification preferences."))
+            .finally(() => {
+                if (active) setPreferencesLoading(false);
+            });
+
+        return () => { active = false; };
+    }, [activeSection, apiRequest]);
+
+    useEffect(() => {
+        if (activeSection !== "account-settings") return;
+        let active = true;
+        apiRequest("/auth/sessions")
+            .then(({ sessions }) => {
+                if (active) setLoginSessions(Array.isArray(sessions) ? sessions : []);
+            })
+            .catch((error) => {
+                if (active) setSessionsError(error.message || "Could not load login activity.");
+            });
         return () => { active = false; };
     }, [activeSection, apiRequest]);
 
     const saveNotificationPreferences = async (event) => {
-        event.preventDefault();
+        event?.preventDefault?.();
         setPreferencesSaving(true);
-        try { const result = await apiRequest("/notifications/preferences", { method: "PUT", body: JSON.stringify({ preferences }) });         const value = { ...preferences, ...result.preferences }; setPreferences(value); setSavedPreferences(value); toast.success("Notification preferences saved."); }
+        try {
+            const result = await apiRequest("/notifications/preferences", {
+                method: "PUT",
+                body: JSON.stringify({ preferences }),
+            });
+            const value = { ...preferences, ...result.preferences };
+            setPreferences(value);
+            setSavedPreferences(value);
+            settingsSuccess("Notification preferences saved.");
+        }
         catch (error) { toast.error(error.message || "Could not save notification preferences."); }
         finally { setPreferencesSaving(false); }
     };
@@ -159,21 +264,20 @@ export function useSettings(settingsSections) {
         const subject = feedbackForm.subject.trim();
         const message = feedbackForm.message.trim();
         if (subject.length < 3 || message.length < 10) {
-            setFeedbackNotice({ type: "error", message: "Enter a subject of at least 3 characters and a message of at least 10 characters." });
+            toast.error("Enter a subject of at least 3 characters and a message of at least 10 characters.");
             return;
         }
 
         setFeedbackSubmitting(true);
-        setFeedbackNotice(null);
         try {
             const response = await apiRequest("/feedback", {
                 method: "POST",
                 body: JSON.stringify({ type: feedbackForm.type, subject, message }),
             });
             setFeedbackForm({ type: "suggestion", subject: "", message: "" });
-            setFeedbackNotice({ type: "success", message: response.message || "Feedback submitted." });
+            toast.success(response.message || "Feedback submitted.");
         } catch (error) {
-            setFeedbackNotice({ type: "error", message: error.message || "Could not submit feedback. Please try again." });
+            toast.error(error.message || "Could not submit feedback. Please try again.");
         } finally {
             setFeedbackSubmitting(false);
         }
@@ -182,27 +286,25 @@ export function useSettings(settingsSections) {
     const profileChanged = JSON.stringify(profile) !== JSON.stringify(getInitialProfile(user));
     const preferencesChanged = savedPreferences &&
         JSON.stringify(preferences) !== JSON.stringify(savedPreferences);
-    const selectMobileSection = (section) => {
-        setActiveSection(section);
-        setMobileDetailOpen(true);
-    };
     const selectedItem = settingsSections.flatMap((section) => section.items).find((item) => item.id === activeSection);
     const selectedPolicy = activeSection === "terms-of-service"
         ? {
             title: "Terms of Service",
             description: "Guidelines for using Finote responsibly, protecting your account, and understanding service availability.",
+            lastUpdated: legalLastUpdated,
             entries: terms,
         }
         : activeSection === "privacy-policy"
             ? {
                 title: "Privacy Policy",
                 description: "Information about Finote's data practices, including collection, use, storage, sharing, and user choices.",
+                lastUpdated: legalLastUpdated,
                 entries: privacySections,
             }
             : null;
 
     const saveProfile = async (event) => {
-        event.preventDefault();
+        event?.preventDefault?.();
         const { errors, parsedPhone } = validateProfile(profile);
         setProfileErrors(errors);
         if (Object.keys(errors).length) {
@@ -225,8 +327,8 @@ export function useSettings(settingsSections) {
                 }),
             });
             setUser((current) => ({ ...current, ...response.user }));
-            setProfileFeedback(response.message || "Personal details saved.");
-            toast.success(response.message || "Personal details saved.");
+            setProfileFeedback("");
+            settingsSuccess(response.message || "Personal details saved.");
         } catch (error) {
             setProfileFeedback(error.message || "Could not save personal details.");
             toast.error(error.message);
@@ -245,6 +347,12 @@ export function useSettings(settingsSections) {
             return;
         }
 
+        const uploadToastId = `profile-picture-upload-${Date.now()}`;
+        const uploadToastOptions = {
+            id: uploadToastId,
+            cooldownKey: uploadToastId,
+        };
+        toast.loading("Uploading profile photo...", uploadToastOptions);
         setPictureBusy(true);
         try {
             const body = new FormData();
@@ -254,10 +362,16 @@ export function useSettings(settingsSections) {
                 body,
             });
             setUser((current) => ({ ...current, ...response.user }));
-            toast.success(response.message || "Profile picture updated.");
+            toast.success(
+                response.message || "Profile picture updated.",
+                { ...uploadToastOptions, duration: 2400 },
+            );
             if (response.warning) toast.error(response.warning);
         } catch (error) {
-            toast.error(error.message || "Could not update your profile picture.");
+            toast.error(
+                error.message || "Could not update your profile picture.",
+                uploadToastOptions,
+            );
         } finally {
             setPictureBusy(false);
         }
@@ -265,7 +379,6 @@ export function useSettings(settingsSections) {
 
     const removeProfilePicture = async () => {
         if (!user?.profilePictureUrl || pictureBusy) return;
-        if (!window.confirm("Remove your profile picture?")) return;
 
         setPictureBusy(true);
         try {
@@ -273,7 +386,7 @@ export function useSettings(settingsSections) {
                 method: "DELETE",
             });
             setUser((current) => ({ ...current, ...response.user }));
-            toast.success(response.message || "Profile picture removed.");
+            settingsSuccess(response.message || "Profile picture removed.");
         } catch (error) {
             toast.error(error.message || "Could not remove your profile picture.");
         } finally {
@@ -305,47 +418,249 @@ export function useSettings(settingsSections) {
             setPasswords({ current: "", next: "", confirm: "" });
             try { await signOut(); } catch { /* The server already revoked all sessions. */ }
             navigate("/", { replace: true });
-            toast.success(result.message || "Password changed. Please sign in again.");
+            settingsSuccess(result.message || "Password changed. Please sign in again.");
         } catch (error) { setPasswordError(error.message || "Could not change password."); }
         finally { setPasswordBusy(false); }
     };
 
     const submitForgotPassword = async (event) => {
         event.preventDefault();
+        setForgotEmailError("");
+        const resetEmail = forgotEmail.trim();
+        if (
+            forgotStage === "request" &&
+            (!user?.email ||
+                resetEmail.toLowerCase() !== user.email.trim().toLowerCase())
+        ) {
+            setForgotEmailError(
+                "Enter the email address currently associated with your account.",
+            );
+            return;
+        }
         setForgotBusy(true);
         try {
             if (forgotStage === "request") {
-                const result = await authRequest("/forgot-password", { method: "POST", body: JSON.stringify({ email: user?.email }) });
+                const result = await authRequest("/forgot-password", { method: "POST", body: JSON.stringify({ email: resetEmail }) });
                 setAccountMessage(result.message || "If a verified account exists, a reset code has been sent.");
+                setForgotStage("verify");
+            } else if (forgotStage === "verify") {
+                const result = await authRequest("/verify-reset-code", { method: "POST", body: JSON.stringify({ email: resetEmail, code: forgotCode }) });
+                setAccountMessage(result.message || "Reset code verified. Choose a new password.");
                 setForgotStage("reset");
             } else {
-                const result = await authRequest("/reset-password", { method: "POST", body: JSON.stringify({ email: user?.email, code: forgotCode, newPassword: forgotPassword }) });
+                if (forgotPassword !== forgotPasswordConfirm) {
+                    setAccountMessage("The new password and confirmation do not match.");
+                    return;
+                }
+                const result = await authRequest("/reset-password", { method: "POST", body: JSON.stringify({ email: resetEmail, code: forgotCode, newPassword: forgotPassword }) });
                 setForgotOpen(false);
                 setForgotStage("request");
-                setForgotCode(""); setForgotPassword("");
+                setForgotEmail("");
+                setForgotEmailError("");
+                setForgotCode(""); setForgotPassword(""); setForgotPasswordConfirm("");
                 setAccountMessage(result.message || "Password reset. Sign in with your new password.");
                 try { await signOut(); } catch { /* Reset invalidates existing sessions. */ }
                 navigate("/", { replace: true });
-                toast.success(result.message || "Password reset successfully.");
+                settingsSuccess(result.message || "Password reset successfully.");
             }
-        } catch (error) { setAccountMessage(error.message || "Could not complete password reset."); }
+        } catch (error) {
+            const message = error.message || "Could not complete password reset.";
+            if (forgotStage === "verify" || error.status === 429) {
+                toast.error(message);
+            }
+            if (error.status === 429 || forgotStage !== "verify") {
+                setAccountMessage(message);
+            }
+        }
         finally { setForgotBusy(false); }
     };
 
+    const requestEmailChange = async (event) => {
+        event.preventDefault();
+        setEmailChangeError("");
+        setEmailChangeBusy(true);
+        try {
+            const result = await apiRequest("/auth/change-email", {
+                method: "POST",
+                body: JSON.stringify({
+                    currentEmail: user?.email,
+                    newEmail: emailChangeForm.newEmail,
+                    currentPassword: emailChangeForm.currentPassword,
+                }),
+            });
+            setEmailChangeCode("");
+            setEmailChangeDialogOpen(true);
+            settingsSuccess(result.message || "Verification code sent to your new email.");
+        } catch (error) {
+            setEmailChangeError(error.message || "Could not start the email change.");
+        } finally {
+            setEmailChangeBusy(false);
+        }
+    };
+
+    const verifyEmailChange = async (event) => {
+        event.preventDefault();
+        setEmailChangeError("");
+        setEmailChangeVerifyBusy(true);
+        try {
+            const result = await apiRequest("/auth/verify-email-change", {
+                method: "POST",
+                body: JSON.stringify({ code: emailChangeCode }),
+            });
+            setEmailChangeDialogOpen(false);
+            settingsSuccess(result.message || "Email updated. Sign in again with your new address.");
+            await signOut().catch(() => {});
+            navigate("/", { replace: true });
+        } catch (error) {
+            setEmailChangeError(error.message || "Could not verify the email change.");
+        } finally {
+            setEmailChangeVerifyBusy(false);
+        }
+    };
+
+    const logoutDevice = async (session) => {
+        setSessionActionBusy(session.sessionId);
+        try {
+            await apiRequest(`/auth/sessions/${encodeURIComponent(session.sessionId)}`, {
+                method: "DELETE",
+            });
+            if (session.isCurrentDevice) {
+                settingsSuccess("This device has been logged out.");
+                await signOut().catch(() => {});
+                navigate("/", { replace: true });
+                return;
+            }
+            setLoginSessions((current) =>
+                current.map((item) =>
+                    item.sessionId === session.sessionId
+                        ? { ...item, status: "Logged Out" }
+                        : item,
+                ),
+            );
+            settingsSuccess("Device logged out.");
+        } catch (error) {
+            toast.error(error.message || "Could not log out that device.");
+        } finally {
+            setSessionActionBusy("");
+        }
+    };
+
+    const logoutAllDevices = async () => {
+        setLogoutAllBusy(true);
+        try {
+            await apiRequest("/auth/sessions/logout-all", {
+                method: "POST",
+                body: JSON.stringify({}),
+            });
+            setLogoutAllDialogOpen(false);
+            settingsSuccess("All devices have been logged out.");
+            await signOut().catch(() => {});
+            navigate("/", { replace: true });
+        } catch (error) {
+            toast.error(error.message || "Could not log out all devices.");
+        } finally {
+            setLogoutAllBusy(false);
+        }
+    };
+
     const deleteAccount = async () => {
-        if (deleteConfirmation !== "DELETE" || !deletePassword || deletingAccount) return;
+        if (!canConfirmAccountDeletion({ password: deletePassword, confirmation: deleteConfirmation, deleting: deletingAccount })) return;
         setDeletingAccount(true);
         try {
             const result = await apiRequest("/users/account", { method: "DELETE", body: JSON.stringify({ password: deletePassword }) });
             try { await signOut(); } catch { /* The account has already been deleted. */ }
             setDeleteDialogOpen(false);
             if (result.warning) toast.error(result.warning);
-            else toast.success(result.message || "Your account was deleted.");
+            else settingsSuccess(result.message || "Your account was deleted.");
             navigate("/", { replace: true });
         } catch (error) { toast.error(error.message || "Could not delete your account."); }
         finally { setDeletingAccount(false); }
     };
 
+    const exportData = () => downloadUserData({ apiRequest, onStatus: setExportStatus });
 
-    return { accountMessage, activeSection, changePassword, deleteAccount, deleteConfirmation, deleteDialogOpen, deletePassword, deletingAccount, discardProfileChanges, feedbackForm, feedbackNotice, feedbackSubmitting, forgotBusy, forgotCode, forgotOpen, forgotPassword, forgotStage, mobileDetailOpen, mobileSettingsNavOpen, passwordBusy, passwordError, passwords, pictureBusy, preferences, preferencesChanged, preferencesSaving, profile, profileChanged, profileErrors, profileFeedback, removeProfilePicture, saveNotificationPreferences, saveProfile, savedPreferences, savingProfile, selectMobileSection, selectedItem, selectedPolicy, setAccountMessage, setActiveSection, setDeleteConfirmation, setDeleteDialogOpen, setDeletePassword, setFeedbackForm, setForgotCode, setForgotOpen, setForgotPassword, setForgotStage, setMobileDetailOpen, setMobileSettingsNavOpen, setPasswords, setPreferences, setProfile, submitFeedback, submitForgotPassword, uploadProfilePicture, user };
+
+    return {
+        accountMessage,
+        activeSection,
+        changePassword,
+        deleteAccount,
+        deleteConfirmation,
+        deleteDialogOpen,
+        deletePassword,
+        deletingAccount,
+        discardProfileChanges,
+        emailChangeBusy,
+        emailChangeCode,
+        emailChangeDialogOpen,
+        emailChangeError,
+        emailChangeForm,
+        emailChangeVerifyBusy,
+        exportData,
+        exportStatus,
+        exportingData: exportStatus?.type === "loading",
+        feedbackForm,
+        feedbackSubmitting,
+        forgotBusy,
+        forgotEmail,
+        forgotEmailError,
+        forgotCode,
+        forgotOpen,
+        forgotPassword,
+        forgotPasswordConfirm,
+        forgotStage,
+        loginSessions,
+        logoutAllBusy,
+        logoutAllDialogOpen,
+        passwordBusy,
+        passwordError,
+        passwords,
+        pictureBusy,
+        preferences,
+        preferencesChanged,
+        preferencesLoading,
+        preferencesSaving,
+        profile,
+        profileChanged,
+        profileErrors,
+        profileFeedback,
+        removeProfilePicture,
+        requestEmailChange,
+        saveNotificationPreferences,
+        saveProfile,
+        savedPreferences,
+        savingProfile,
+        selectedItem,
+        selectedPolicy,
+        sessionActionBusy,
+        sessionsError,
+        setAccountMessage,
+        setActiveSection,
+        setDeleteConfirmation,
+        setDeleteDialogOpen,
+        setDeletePassword,
+        setEmailChangeCode,
+        setEmailChangeDialogOpen,
+        setEmailChangeError,
+        setEmailChangeForm,
+        setFeedbackForm,
+        setForgotCode,
+        setForgotEmail,
+        setForgotEmailError,
+        setForgotOpen,
+        setForgotPassword,
+        setForgotPasswordConfirm,
+        setForgotStage,
+        setLogoutAllDialogOpen,
+        setPasswords,
+        setPreferences,
+        setProfile,
+        submitFeedback,
+        submitForgotPassword,
+        uploadProfilePicture,
+        user,
+        verifyEmailChange,
+        logoutAllDevices,
+        logoutDevice,
+    };
 }

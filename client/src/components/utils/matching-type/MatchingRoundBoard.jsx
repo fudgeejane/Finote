@@ -1,15 +1,15 @@
-import { Award, Clock3 } from "lucide-react";
 import { useState } from "react";
 import MatchingCard from "./MatchingCard";
 import MatchingCompletionDialog from "./MatchingCompletionDialog";
-import { formatElapsedTime } from "../../../features/matching-type/matchingTypeHelpers";
+import MatchingReviewModal from "./MatchingReviewModal";
 
 export default function MatchingRoundBoard({
     currentSection,
+    pairs,
     currentSectionComplete,
     matchedPairs,
     totalPairs,
-    attemptId,
+    completionDismissed,
     selectedTerm,
     selectedDefinition,
     wrongPair,
@@ -20,14 +20,12 @@ export default function MatchingRoundBoard({
     saveError,
     onSelectTerm,
     onSelectDefinition,
+    onDismissCompletion,
     onRetrySave,
     onPlayAgain,
     styles,
 }) {
-    const [dismissedAttemptId, setDismissedAttemptId] = useState("");
-    const completionDismissed = dismissedAttemptId === attemptId;
-    const progressPercent = totalPairs ? Math.round((matchedPairs.size / totalPairs) * 100) : 0;
-
+    const [reviewOpen, setReviewOpen] = useState(false);
     const cardClassName = (cardIndex, side) => {
         const matched = matchedPairs.has(cardIndex);
         const incorrect = wrongPair?.[side === "term" ? "termIndex" : "definitionIndex"] === cardIndex;
@@ -102,28 +100,28 @@ export default function MatchingRoundBoard({
                     elapsedSeconds={elapsedSeconds}
                     savingAttempt={savingAttempt}
                     saveError={saveError}
-                    onClose={() => setDismissedAttemptId(attemptId)}
+                    onClose={onDismissCompletion}
+                    onReviewCards={() => {
+                        onDismissCompletion();
+                        setReviewOpen(true);
+                    }}
                     onRetrySave={onRetrySave}
-                    onPlayAgain={onPlayAgain}
+                    onPlayAgain={() => {
+                        setReviewOpen(false);
+                        onPlayAgain();
+                    }}
                     styles={styles}
                 />
             )}
 
-            {roundComplete && completionDismissed && (
-                <div className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
-                    <div className="flex items-center gap-2">
-                        <Award className={`h-5 w-5 ${styles.greenText}`} aria-hidden="true" />
-                        <span className="font-semibold">Round complete</span>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setDismissedAttemptId("")}
-                        className={`min-h-10 rounded-lg px-4 text-sm font-medium ${styles.buttonFrost} ${styles.studyFocusRing}`}
-                    >
-                        View results
-                    </button>
-                </div>
+            {reviewOpen && (
+                <MatchingReviewModal
+                    pairs={pairs}
+                    onClose={() => setReviewOpen(false)}
+                    styles={styles}
+                />
             )}
+
         </>
     );
 }

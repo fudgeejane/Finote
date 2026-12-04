@@ -32,6 +32,11 @@ const sessionSchema = new mongoose.Schema(
          required: true 
     },
 
+    sessionExpiresAt: {
+      type: Date,
+      default: null,
+    },
+
     expiresAt: { 
         type: Date, 
         required: true 
@@ -49,6 +54,7 @@ const sessionSchema = new mongoose.Schema(
         "rotated",
         "reuse",
         "password-reset",
+        "email-change",
         "account-deletion",
         "logout-all",
         "expired",
@@ -71,6 +77,20 @@ const sessionSchema = new mongoose.Schema(
         type: String, 
         maxlength: 512, 
         default: "" 
+    },
+
+    browser: { type: String, maxlength: 80, default: "Unknown browser" },
+    browserVersion: { type: String, maxlength: 40, default: "" },
+    os: { type: String, maxlength: 80, default: "Unknown platform" },
+    osVersion: { type: String, maxlength: 40, default: "" },
+    deviceType: { type: String, enum: ["Desktop", "Mobile", "Tablet"], default: "Desktop" },
+    ipAddress: { type: String, maxlength: 64, default: "" },
+    location: {
+      city: { type: String, maxlength: 120, default: "" },
+      region: { type: String, maxlength: 120, default: "" },
+      country: { type: String, maxlength: 120, default: "" },
+      latitude: { type: Number, min: -90, max: 90, default: null },
+      longitude: { type: Number, min: -180, max: 180, default: null },
     },
 
     lastUsedAt: { 

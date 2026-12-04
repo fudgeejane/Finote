@@ -1,49 +1,140 @@
-export default function SettingsNotificationsForm({ preferences, savedPreferences, setPreferences, preferencesChanged, preferencesSaving, onSave, styles }) {
-    const events = [
-        ["examResult", "Exam results"],
-        ["classReminder", "Class reminders"],
-        ["eventReminder", "Event reminders"],
-        ["accountSecurity", "Account and security updates"],
-    ];
+import Styling from "../../theme/Styling";
 
+const notifications = [
+  {
+    key: "classReminder",
+    title: "Class reminders",
+    description: "Get a heads-up before a scheduled class.",
+  },
+  {
+    key: "eventReminder",
+    title: "Event reminders",
+    description: "Stay on top of upcoming events and deadlines.",
+  },
+  {
+    key: "announcement",
+    title: "Announcements",
+    description: "Hear about important Finote updates.",
+  },
+];
+
+export default function SettingsNotificationsForm({
+  preferences,
+  isLoading,
+  setPreferences,
+  preferencesChanged,
+  preferencesSaving,
+  onSave,
+  onDiscard,
+}) {
+  const theme = Styling();
+
+  if (isLoading) {
+    const bar = "animate-pulse rounded-md bg-gray-500/15";
     return (
-        <form onSubmit={onSave} className="space-y-6">
-            <p className={`text-sm leading-6 ${styles.secondaryText}`}>
-                Choose where Finote can notify you about learning and account activity.
-            </p>
-            <div>
-                <div className={`hidden grid-cols-[minmax(0,1fr)_7rem_7rem] items-center border-b pb-2 text-xs font-medium ${styles.tertiaryText} md:grid`}>
-                    <span>Notification</span><span className="text-center">In app</span><span className="text-center">Email</span>
-                </div>
-                {events.map(([key, label]) => (
-                    <div id={`settings-notification-${key}`} tabIndex={-1} key={key} className={`grid grid-cols-2 gap-x-3 gap-y-3 border-b py-4 md:grid-cols-[minmax(0,1fr)_7rem_7rem] md:items-center ${styles.border}`}>
-                        <h3 className="col-span-2 text-sm font-medium md:col-span-1">{label}</h3>
-                        {["inApp", "email"].map((channel) => (
-                            <label key={channel} className={`flex items-center justify-between gap-2 text-xs ${styles.secondaryText} md:justify-center`}>
-                                <span className="md:sr-only">{channel === "inApp" ? "In app" : "Email"}</span>
-                                <input
-                                    type="checkbox"
-                                    aria-label={`${label}: ${channel === "inApp" ? "in app" : "email"}`}
-                                    checked={preferences[key][channel]}
-                                    onChange={(event) => setPreferences((current) => ({ ...current, [key]: { ...current[key], [channel]: event.target.checked } }))}
-                                    className="h-5 w-5 accent-blue-600"
-                                />
-                            </label>
-                        ))}
-                    </div>
-                ))}
+      <div
+        className="grid gap-4"
+        role="status"
+        aria-label="Loading notification preferences"
+        aria-busy="true"
+      >
+        <span className="sr-only">Loading notification preferences...</span>
+        <div className="space-y-3" aria-hidden="true">
+          {[0, 1, 2].map((item) => (
+            <div
+              className={`grid grid-cols-[minmax(0,1fr)_86px_86px] items-center gap-2 border-b px-2.5 py-3 max-[760px]:grid-cols-[minmax(0,1fr)_58px_58px] ${theme.border}`}
+              key={item}
+            >
+              <div className="space-y-2">
+                <div className={`${bar} h-4 w-32`} />
+                <div className={`${bar} h-3 w-56 max-w-full`} />
+              </div>
+              <div className={`${bar} h-6 w-[42px] justify-self-center rounded-full`} />
+              <div className={`${bar} h-6 w-[42px] justify-self-center rounded-full`} />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <p role="status" className={`text-sm ${styles.secondaryText}`}>{preferencesChanged ? "Unsaved changes" : "All changes saved"}</p>
-                <div className="flex gap-2">
-                    <button type="button" disabled={!preferencesChanged || preferencesSaving} onClick={() => setPreferences(savedPreferences || preferences)} className={`rounded-lg px-4 py-2 text-sm disabled:opacity-50 ${styles.buttonFrost}`}>
-                        Discard
-                    </button>
-                    <button type="submit" disabled={!preferencesChanged || preferencesSaving} className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50 ${styles.buttonBlue}`}>
-                        {preferencesSaving ? "Saving…" : "Save preferences"}
-                    </button>
-                </div>
-            </div>
-        </form>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2">
+          <div className={`${bar} h-10 w-24`} />
+          <div className={`${bar} h-10 w-36`} />
+        </div>
+      </div>
     );
+  }
+
+  return (
+    <form className="grid gap-4" onSubmit={onSave}>
+
+      <table className="w-full table-fixed border-collapse">
+        <thead className="max-[760px]:sr-only">
+          <tr>
+            <th className={`border-b px-2.5 py-3 text-left text-xs font-semibold ${theme.border} ${theme.secondaryText}`} scope="col">Notification</th>
+            <th className={`w-[86px] border-b px-2.5 py-3 text-center text-xs font-semibold max-[760px]:w-[58px] ${theme.border} ${theme.secondaryText}`} scope="col">In app</th>
+            <th className={`w-[86px] border-b px-2.5 py-3 text-center text-xs font-semibold max-[760px]:w-[58px] ${theme.border} ${theme.secondaryText}`} scope="col">Email</th>
+          </tr>
+        </thead>
+        <tbody>
+          {notifications.map(({ key, title, description }) => (
+            <tr key={key}>
+              <th className={`border-b px-2.5 py-3 text-left text-sm font-semibold ${theme.border} ${theme.primaryText}`} scope="row">
+                <span>{title}</span>
+                <small className={`mt-[3px] block text-xs font-normal ${theme.secondaryText}`}>{description}</small>
+              </th>
+              {["inApp", "email"].map((channel) => {
+                const label = channel === "inApp" ? "In app" : "Email";
+                const inputId = `settings-notification-${key}-${channel}`;
+                const checked = Boolean(preferences?.[key]?.[channel]);
+                return (
+                  <td className={`border-b px-2.5 py-3 ${theme.border}`} key={channel}>
+                    <label className="flex items-center justify-center max-[760px]:flex-col max-[760px]:gap-1" htmlFor={inputId}>
+                      <span className={`hidden text-[10px] max-[760px]:block ${theme.secondaryText}`}>{label}</span>
+                      <span className="relative inline-flex h-6 w-[42px] shrink-0">
+                        <input
+                          id={inputId}
+                          type="checkbox"
+                          className="peer absolute inset-0 z-[1] m-0 h-6 w-[42px] cursor-pointer opacity-0 focus-visible:outline-none"
+                          checked={checked}
+                          onChange={(event) =>
+                            setPreferences((current) => ({
+                              ...current,
+                              [key]: {
+                                ...current[key],
+                                [channel]: event.target.checked,
+                              },
+                            }))
+                          }
+                          aria-label={`${title}: ${label}`}
+                        />
+                        <i
+                          className={`absolute inset-0 rounded-full border transition-colors after:absolute after:top-[2px] after:left-[2px] after:size-[18px] after:rounded-full after:bg-gray-500 after:content-[''] after:transition peer-checked:after:translate-x-[18px] peer-checked:after:bg-white motion-reduce:transition-none ${theme.border} ${theme.grayBg} ${theme.studyPeerFocusRing} ${checked ? `${theme.sidebarAccentBg} ${theme.blueBorder}` : ""}`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </label>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3.5 py-2 text-sm font-semibold leading-[1.2] transition-colors disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${theme.studyFocusRing} ${theme.buttonFrost}`}
+          onClick={onDiscard}
+          disabled={!preferencesChanged || preferencesSaving}
+        >
+          Discard
+        </button>
+        <button
+          type="submit"
+          className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3.5 py-2 text-sm font-semibold leading-[1.2] transition-colors disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${theme.studyFocusRing} ${theme.buttonPrimary}`}
+          disabled={!preferencesChanged || preferencesSaving}
+        >
+          {preferencesSaving ? "Saving…" : "Save preferences"}
+        </button>
+      </div>
+    </form>
+  );
 }

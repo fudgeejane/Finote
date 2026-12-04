@@ -24,9 +24,7 @@ export default function StudyNotePicker({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h3 id={headingId} className={`text-sm font-semibold ${styles.primaryText}`}>Select notes</h3>
-                    <p className={`mt-0.5 text-xs ${styles.studyMutedText}`}>
-                        {selectedNoteIds.length} of {notes.length} selected
-                    </p>
+           
                 </div>
                 {notes.length > 0 && (
                     <label className={`inline-flex items-center gap-2 text-sm ${styles.secondaryText}`}>
@@ -67,7 +65,7 @@ export default function StudyNotePicker({
                     </label>
                 )) : (
                     <p className={`px-3 py-5 text-center text-sm ${styles.studyMutedText}`}>
-                        {notes.length ? "No notes match your search." : "This notebook has no notes yet."}
+                        {notes.length ? "No notes match your search." : "This subject has no notes yet."}
                     </p>
                 )}
             </div>

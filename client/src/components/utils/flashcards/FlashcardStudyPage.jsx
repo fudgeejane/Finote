@@ -2,9 +2,10 @@ import { useFlashcards } from "../../../features/flashcards/useFlashcards";
 import Styling from "../../theme/Styling";
 import FlashcardCard from "./FlashcardCard";
 import FlashcardCompletion from "./FlashcardCompletion";
+import FlashcardHistory from "./FlashcardHistory";
 import FlashcardProgress from "./FlashcardProgress";
 import FlashcardStudySkeleton from "./FlashcardStudySkeleton";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function FlashcardStudyPage() {
@@ -19,6 +20,7 @@ export default function FlashcardStudyPage() {
         error,
         flipStarted,
         gotItCount,
+        history,
         loading,
         material,
         materialId,
@@ -27,14 +29,16 @@ export default function FlashcardStudyPage() {
         rateCard,
         ratedCount,
         restart,
+        roundPointsEarned,
+        roundReviewCount,
         reviewCount,
-        reviewMissed,
         reviewOnly,
         saveStatus,
+        scorePercent,
+        skippedCount,
         setFlipStarted,
         setProgress,
         showAnswer,
-        shuffle,
     } = useFlashcards();
 
     const flipCard = () => {
@@ -68,18 +72,17 @@ export default function FlashcardStudyPage() {
                             </Link>
                             {material.cards.length > 0 && (
                                 <div className="flex items-center gap-2" role="group" aria-label="Secondary study actions">
-                                    <button
-                                        type="button"
-                                        onClick={shuffle}
-                                        className={`inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg ${styles.buttonFrost}`}
-                                    >
-                                        Shuffle
-                                    </button>
+                                    <FlashcardHistory
+                                        cards={material.cards}
+                                        sessions={history}
+                                        styles={styles}
+                                    />
                                     <button
                                         type="button"
                                         onClick={restart}
-                                        className={`inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg ${styles.buttonFrost}`}
+                                        className={`inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg ${styles.buttonPrimary}`}
                                     >
+                                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
                                         Restart
                                     </button>
                                 </div>
@@ -115,11 +118,13 @@ export default function FlashcardStudyPage() {
                         <section className="flex flex-col items-center" aria-label="Flashcard study">
                             {complete ? (
                                 <FlashcardCompletion
-                                    gotItCount={gotItCount}
+                                    pointsEarned={roundPointsEarned}
+                                    pointsPossible={cardIndices.length}
+                                    scorePercent={scorePercent}
                                     restart={restart}
-                                    reviewCount={reviewCount}
-                                    reviewMissed={reviewMissed}
+                                    reviewCount={roundReviewCount}
                                     reviewOnly={reviewOnly}
+                                    skippedCount={skippedCount}
                                     styles={styles}
                                 />
                             ) : currentCard ? (

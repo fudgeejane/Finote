@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { after, afterEach, before, beforeEach, test } = require("node:test");
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/User");
@@ -14,6 +13,11 @@ const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
 const NotebookMatchingBatch = require("../models/NotebookMatchingBatch");
 const AIStudyTools = require("../services/AIStudyTools");
 const StudyMaterialRoutes = require("../routes/StudyMaterialRoutes");
+const {
+  attachTestSession,
+  clearTestSessions,
+  createTestAccessToken,
+} = require("../test-support/authSession");
 
 process.env.JWT_ACCESS_SECRET = "test-only-study-material-jwt-secret";
 
@@ -33,20 +37,17 @@ const originalEvaluateRecallAnswer = AIStudyTools.evaluateRecallAnswer;
 const originalGenerateGlossaryBatch = AIStudyTools.generateGlossaryBatch;
 
 async function createUser(email) {
-  return User.create({
+  const user = await User.create({
     email,
     passwordHash: "test-password-hash",
     emailVerifiedAt: new Date(),
     tokenVersion: 0,
   });
+  return attachTestSession(user);
 }
 
 function tokenFor(user) {
-  return jwt.sign(
-    { sub: String(user._id), typ: "access", tokenVersion: user.tokenVersion },
-    process.env.JWT_ACCESS_SECRET,
-    { expiresIn: "5m" }
-  );
+  return createTestAccessToken(user);
 }
 
 async function request(path, token, options = {}) {
@@ -58,14 +59,18 @@ async function request(path, token, options = {}) {
       ...options.headers,
     },
   });
-  return { status: response.status, body: await response.json() };
+  return {
+    status: response.status,
+    body: await response.json(),
+    retryAfter: response.headers.get("retry-after"),
+  };
 }
 
 function examQuestions(count = 2) {
   return Array.from({ length: count }, (_, index) => ({
     type: index ? "Identification" : "Multiple Choice",
     prompt: `Question ${index + 1}`,
-    ...(index ? {} : { options: ["Option A", "Option B"] }),
+    ...(index ? {} : { options: ["Option A", "Option B", "Option C", "Option D"] }),
     answer: index ? "Answer B" : "Option A",
     explanation: "Supported by the selected note.",
   }));
@@ -93,6 +98,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
+  await clearTestSessions();
   AIStudyTools.generateStudyMaterial = originalGenerate;
   AIStudyTools.generateGlossary = originalGenerateGlossary;
   AIStudyTools.generateStudyGuide = originalGenerateStudyGuide;
@@ -220,7 +226,7 @@ test("generates and persists owner-scoped mock exams with validated questions", 
   assert.equal(generationInput.totalQuestions, 2);
   assert.equal(generationInput.notes[0].content, firstNote.content);
   assert.equal(created.body.material.questions.length, 2);
-  assert.equal(created.body.material.questions[0].options.length, 2);
+  assert.equal(created.body.material.questions[0].options.length, 4);
   const saved = await StudyMaterial.findById(created.body.material.id).lean();
   assert.equal(String(saved.user), String(firstUser._id));
   assert.equal(String(saved.sourceNotebook), String(notebook._id));
@@ -238,6 +244,181 @@ test("generates and persists owner-scoped mock exams with validated questions", 
     404
   );
   assert.equal((await request("/api/study-materials")).status, 401);
+});
+
+test("generates AI-selected enumeration questions and persists the configured duration", async () => {
+  let generationInput;
+  AIStudyTools.generateStudyMaterial = async (input) => {
+    generationInput = input;
+    return {
+      questions: [{
+        type: "Enumeration",
+        prompt: "Name the three main parts of a cell.",
+        answerItems: ["Nucleus", "Cytoplasm", "Cell membrane"],
+        answer: "Nucleus | Cytoplasm | Cell membrane",
+        explanation: "These structures form the basic cell.",
+      }],
+    };
+  };
+  const created = await request("/api/study-materials/generate", firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      type: "mock-exams",
+      title: "Cell structure exam",
+      notebookId: String(notebook._id),
+      noteIds: [String(firstNote._id)],
+      totalQuestions: 1,
+      durationMinutes: 45,
+    }),
+  });
+
+  assert.equal(created.status, 201);
+  assert.equal(generationInput.questionTypes, undefined);
+  assert.equal(generationInput.difficulty, undefined);
+  assert.deepEqual(created.body.material.questions[0].answerItems, ["Nucleus", "Cytoplasm", "Cell membrane"]);
+  assert.equal(created.body.material.durationMinutes, 45);
+  assert.equal(Object.hasOwn(created.body.material, "difficulty"), false);
+  const saved = await StudyMaterial.findById(created.body.material.id).lean();
+  assert.equal(saved.durationMinutes, 45);
+  assert.equal(Object.hasOwn(saved, "difficulty"), false);
+  assert.deepEqual(saved.questionTypes, ["Enumeration"]);
+});
+
+test("rejects multiple-choice questions unless they have exactly four choices", async () => {
+  for (const choiceCount of [3, 5]) {
+    AIStudyTools.generateStudyMaterial = async () => ({
+      questions: [{
+        type: "Multiple Choice",
+        prompt: "Which choice is supported by the note?",
+        options: Array.from({ length: choiceCount }, (_, index) => `Option ${index + 1}`),
+        answer: "Option 1",
+        explanation: "The answer is supported by the selected note.",
+      }],
+    });
+
+    const response = await request("/api/study-materials/generate", firstToken, {
+      method: "POST",
+      body: JSON.stringify({
+        type: "mock-exams",
+        title: `Choice count ${choiceCount} exam`,
+        notebookId: String(notebook._id),
+        noteIds: [String(firstNote._id)],
+        totalQuestions: 1,
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, "Multiple Choice questions must have exactly four answer choices. Please try again.");
+  }
+  assert.equal(await StudyMaterial.countDocuments({}), 0);
+});
+
+test("rejects a difficulty setting instead of applying an unrequested exam level", async () => {
+  let generationCalled = false;
+  AIStudyTools.generateStudyMaterial = async () => {
+    generationCalled = true;
+    return { questions: examQuestions(1) };
+  };
+  const response = await request("/api/study-materials/generate", firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      type: "mock-exams",
+      title: "No difficulty exam",
+      notebookId: String(notebook._id),
+      noteIds: [String(firstNote._id)],
+      totalQuestions: 1,
+      difficulty: "Hard",
+    }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(response.body.error, "Difficulty is not configurable for mock exams.");
+  assert.equal(generationCalled, false);
+});
+
+test("grades enumeration attempts and validates elapsed time against the exam duration", async () => {
+  const exam = await StudyMaterial.create({
+    user: firstUser._id,
+    type: "mock-exams",
+    title: "Cell enumeration exam",
+    sourceNotebook: notebook._id,
+    sourceNotes: [{ note: firstNote._id, title: firstNote.title }],
+    durationMinutes: 10,
+    questions: [{
+      id: "enumeration-question",
+      type: "Enumeration",
+      prompt: "Name the three main parts of a cell.",
+      answerItems: ["Nucleus", "Cytoplasm", "Cell membrane"],
+      answer: "Nucleus | Cytoplasm | Cell membrane",
+      explanation: "",
+    }],
+  });
+  const attemptBody = {
+    submissionId: "enumeration-attempt-1",
+    answers: { "enumeration-question": JSON.stringify(["Cell membrane", "Nucleus", "Cytoplasm"]) },
+    timeSpentSeconds: 245,
+    timezone: "UTC",
+  };
+  const saved = await request(`/api/study-materials/${exam.id}/attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(attemptBody),
+  });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.attempts[0].score, 100);
+  assert.equal(saved.body.attempts[0].timeSpentSeconds, 245);
+
+  const overTime = await request(`/api/study-materials/${exam.id}/attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({ ...attemptBody, submissionId: "enumeration-attempt-over-time", timeSpentSeconds: 601 }),
+  });
+  assert.equal(overTime.status, 400);
+});
+
+test("rejects mock exam attempts until every question has an answer", async () => {
+  const exam = await StudyMaterial.create({
+    user: firstUser._id,
+    type: "mock-exams",
+    title: "Complete answers exam",
+    sourceNotebook: notebook._id,
+    sourceNotes: [{ note: firstNote._id, title: firstNote.title }],
+    durationMinutes: 10,
+    questions: [
+      {
+        id: "question-one",
+        type: "Identification",
+        prompt: "What is a cell?",
+        answer: "The basic unit of life.",
+      },
+      {
+        id: "question-two",
+        type: "Multiple Choice",
+        prompt: "Which term is supported by the note?",
+        options: ["Cell", "Tissue", "Organ", "System"],
+        answer: "Cell",
+      },
+    ],
+  });
+  const submission = {
+    submissionId: "incomplete-exam-attempt",
+    answers: { "question-one": "The basic unit of life." },
+  };
+  const missingAnswer = await request(`/api/study-materials/${exam.id}/attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify(submission),
+  });
+  assert.equal(missingAnswer.status, 400);
+  assert.equal(missingAnswer.body.error, "Answer every question before submitting the exam.");
+
+  const blankAnswer = await request(`/api/study-materials/${exam.id}/attempts`, firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      ...submission,
+      submissionId: "blank-exam-attempt",
+      answers: { ...submission.answers, "question-two": "  " },
+    }),
+  });
+  assert.equal(blankAnswer.status, 400);
+  assert.equal(blankAnswer.body.error, "Answer every question before submitting the exam.");
+  assert.equal(await StudyProgress.countDocuments({ material: exam._id }), 0);
 });
 
 test("generates flashcards and allows only the creator to rename or delete", async () => {
@@ -332,7 +513,7 @@ test("does not save generated material when AI output fails validation", async (
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
 
-test("rejects Matching Type as a mock exam question type", async () => {
+test("rejects configured mock exam question types so AI selects from the notes", async () => {
   let generationCalled = false;
   AIStudyTools.generateStudyMaterial = async () => {
     generationCalled = true;
@@ -342,14 +523,15 @@ test("rejects Matching Type as a mock exam question type", async () => {
     method: "POST",
     body: JSON.stringify({
       type: "mock-exams",
-      title: "Matching exam",
+      title: "Configured format exam",
       notebookId: String(notebook._id),
       noteIds: [String(firstNote._id)],
       totalQuestions: 1,
-      questionTypes: ["Matching Type"],
+      questionTypes: ["Enumeration"],
     }),
   });
   assert.equal(response.status, 400);
+  assert.equal(response.body.error, "Question formats are selected by AI from the selected notes.");
   assert.equal(generationCalled, false);
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
@@ -704,6 +886,30 @@ test("returns a retry-friendly message when GroqCloud is overloaded", async () =
   assert.equal(response.status, 503);
   assert.match(response.body.error, /temporarily busy/);
   assert.doesNotMatch(response.body.error, /Groq API returned HTTP 503/);
+  assert.equal(await StudyMaterial.countDocuments({}), 0);
+});
+
+test("returns the AI rate-limit cooldown for study-material generation", async () => {
+  AIStudyTools.generateStudyMaterial = async () => {
+    const error = new Error("The AI service is temporarily rate-limited. Please try again in about 32 seconds.");
+    error.statusCode = 503;
+    error.code = "AI_RATE_LIMIT";
+    error.retryAfterSeconds = 32;
+    throw error;
+  };
+  const response = await request("/api/study-materials/generate", firstToken, {
+    method: "POST",
+    body: JSON.stringify({
+      type: "flashcards",
+      title: "Retry test",
+      notebookId: String(notebook._id),
+      noteIds: [String(firstNote._id)],
+    }),
+  });
+  assert.equal(response.status, 429);
+  assert.equal(response.retryAfter, "32");
+  assert.equal(response.body.retryAfterSeconds, 32);
+  assert.match(response.body.error, /try again in about 32 seconds/i);
   assert.equal(await StudyMaterial.countDocuments({}), 0);
 });
 

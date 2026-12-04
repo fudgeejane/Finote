@@ -11,7 +11,7 @@ export default function MatchingNotebookNotes({
     onSelectNote,
 }) {
     return (
-        <section aria-label="Notes in notebook">
+        <section aria-label="Notes in subject">
             <div className="mb-4 space-y-4">
                 <div className={`flex items-center justify-between gap-2 border-b pb-4 ${styles.border}`}>
                     <button

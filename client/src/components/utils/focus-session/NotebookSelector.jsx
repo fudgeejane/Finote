@@ -1,15 +1,14 @@
-import { ArrowRight, BookOpen } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Styling from "../../theme/Styling";
 import { formatEditedDate } from "../../../features/focus-session/utils/focusSessionUtils";
 import { Link } from "react-router-dom";
 
-export default function NotebookSelector({ notebooks, selectedNotebookId, onSelect, disabled }) {
+export default function NotebookSelector({ notebooks, onSelect, disabled }) {
     const styles = Styling();
     return (
         <fieldset disabled={disabled}>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3 ">
                 {notebooks.map((notebook) => {
-                    const selected = notebook.id === selectedNotebookId;
                     return (
                         <button
                             key={notebook.id}
@@ -37,11 +36,11 @@ export default function NotebookSelector({ notebooks, selectedNotebookId, onSele
             {!notebooks.length && 
                 <div className={`flex min-h-[250px] w-full items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-3 text-center ${styles.border} ${styles.secondaryBg}`}>
                             <div className="min-w-0">
-                                <h2 className="text-base font-semibold sm:text-lg">No notebooks found</h2>
+                                <h2 className="text-base font-semibold sm:text-lg">No subjects found</h2>
                                 <p className={`mt-2 max-w-md text-sm ${styles.secondaryText}`}>
-                                    Create a notebook and add notes before starting a focus session.
+                                    Create a subject and add notes before starting a focus session.
                                 </p>
-                                 <Link to="/dashboard" className={`${styles.blueText} hover:underline text-sm ${styles.studyFocusRing}`}>Go to notebooks</Link>
+                                 <Link to="/dashboard" className={`${styles.blueText} hover:underline text-sm ${styles.studyFocusRing}`}>Go to subjects</Link>
                             </div>
                         </div>
                 }

@@ -5,7 +5,7 @@ import {
   parsePhoneNumberFromString,
 } from "libphonenumber-js";
 import { useNavigate } from "react-router-dom";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import { useAuth } from "../../auth/AuthContext";
 
 const namePattern = /^[\p{L}\p{M}]+(?:[ '\u2019-][\p{L}\p{M}]+)*$/u;

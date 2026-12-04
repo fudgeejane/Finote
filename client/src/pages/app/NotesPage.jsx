@@ -12,7 +12,7 @@ import NotesDocumentEditor from "../../components/utils/notes/NotesDocumentEdito
 import NotesGlossaryModal from "../../components/utils/notes/NotesGlossaryModal";
 import NotebookHeader from "../../components/utils/notes/NotebookHeader";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import "katex/dist/katex.min.css";
 
 export default function NotesPage() {

@@ -22,7 +22,8 @@ const learningActivitySchema = new mongoose.Schema({
   cardResults: { type: [cardResultSchema], default: undefined },
   timedOut: { type: Boolean, default: undefined },
   missedTerms: { type: [String], default: undefined },
-  durationMinutes: { type: Number, min: 1, max: 120, default: null },
+  durationMinutes: { type: Number, min: 1, max: 720, default: null },
+  durationSeconds: { type: Number, min: 1, max: 86400, default: undefined },
   timezone: { type: String, required: true },
   occurredAt: { type: Date, required: true, default: Date.now },
 }, { timestamps: true, collection: "learning_activities" });

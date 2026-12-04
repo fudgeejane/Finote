@@ -1,6 +1,15 @@
 export const MAX_STUDY_MINUTES = 12 * 60;
 export const MAX_BREAK_MINUTES = 4 * 60;
 
+export function getActualStudySeconds({ phase, completedBreaks, studyDurationSeconds, remainingSeconds }) {
+    const duration = Math.max(0, Math.floor(Number(studyDurationSeconds) || 0));
+    const breaks = Math.max(0, Math.floor(Number(completedBreaks) || 0));
+    const remaining = Math.min(duration, Math.max(0, Math.floor(Number(remainingSeconds) || 0)));
+    const completedStudyRounds = breaks + (phase === "break" ? 1 : 0);
+    const currentStudySeconds = phase === "study" ? duration - remaining : 0;
+    return completedStudyRounds * duration + currentStudySeconds;
+}
+
 export function normalizeDurationParts(parts = {}) {
     return {
         hours: Math.max(0, Math.floor(Number(parts.hours) || 0)),

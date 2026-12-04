@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import toast from "react-hot-toast";
+import toast from "../shared/toast.js";
 import Styling from "../../theme/Styling";
 import { formatDuration } from "../../../features/focus-session/utils/focusSessionUtils";
 import useDialogFocus from "../dialogs/useDialogFocus";

@@ -274,6 +274,32 @@ async function sendNotificationEmail(email, notification) {
   });
 }
 
+async function sendFeedbackEmail({ name, email, feedbackType, subject, message }) {
+  const text = [
+    `New feedback: ${feedbackType}`,
+    "",
+    "A message was submitted through the Help & Legal feedback form in Finote.",
+    "",
+    `Name: ${name}`,
+    `Email: ${email}`,
+    `Feedback type: ${feedbackType}`,
+    `Subject: ${subject}`,
+    "",
+    "Message:",
+    message,
+    "",
+    "This message was sent automatically by Finote.",
+  ].join("\n");
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+    to: "francinejane.sd@gmail.com",
+    replyTo: email,
+    subject: `[Finote feedback: ${feedbackType}] ${subject}`,
+    text,
+  });
+}
+
 module.exports = {
   sendVerificationEmail,
   sendPasswordResetEmail,
@@ -281,4 +307,5 @@ module.exports = {
   formatClassReminderDetails,
   formatEventReminderDetails,
   sendNotificationEmail,
+  sendFeedbackEmail,
 };

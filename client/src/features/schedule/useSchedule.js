@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import { useAuth } from "../../auth/AuthContext";
 import { minute } from "../../components/utils/schedule/ScheduleUtils";
 

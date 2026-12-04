@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
 import { formatEditedDate } from "../../../features/focus-session/utils/focusSessionUtils";
 
-export default function NotebookNotePicker({
+export default function StudyNotebookPicker({
     notebooks,
     selectedNotebook,
     notes,
@@ -12,8 +12,14 @@ export default function NotebookNotePicker({
     headerAction,
     styles,
     emptyMessage,
+    emptyAction,
+    searchQuery: controlledSearchQuery,
+    onSearchQueryChange,
+    notebookActionLabel = "and select a note",
 }) {
-    const [searchQuery, setSearchQuery] = useState("");
+    const [internalSearchQuery, setInternalSearchQuery] = useState("");
+    const searchQuery = controlledSearchQuery ?? internalSearchQuery;
+    const setSearchQuery = onSearchQueryChange || setInternalSearchQuery;
     const query = searchQuery.trim().toLocaleLowerCase();
     const filteredNotebooks = useMemo(
         () =>
@@ -31,8 +37,8 @@ export default function NotebookNotePicker({
     );
 
     return (
-        <section aria-label={selectedNotebook ? "Notes in notebook" : "Notebooks"}>
-            <div className={`mb-3 ${selectedNotebook ? "space-y-3" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}`}>
+        <section aria-label={selectedNotebook ? "Notes in subject" : "Subjects"}>
+            <div className={`mb-4 ${selectedNotebook ? "space-y-3" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}`}>
                 {selectedNotebook && (
                     <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -56,21 +62,26 @@ export default function NotebookNotePicker({
                         </div>
                     </div>
                 )}
-                <label className={`relative block w-full min-w-0 ${selectedNotebook ? "" : "sm:max-w-sm"}`}>
-                    <span className="sr-only">
-                        Search {selectedNotebook ? "notes" : "notebooks"}
-                    </span>
-                    <Search
-                        className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${styles.secondaryText}`}
-                        aria-hidden="true"
-                    />
+                <label className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg border px-3 ${selectedNotebook ? "" : "sm:max-w-sm"} ${styles.studyInput}`}>
+                    <Search className={`h-4 w-4 shrink-0 ${styles.studyMutedText}`} aria-hidden="true" />
+                    <span className="sr-only">Search {selectedNotebook ? "notes" : "subjects"}</span>
                     <input
                         type="search"
                         value={searchQuery}
                         onChange={(event) => setSearchQuery(event.target.value)}
-                        placeholder={`Search ${selectedNotebook ? "notes" : "notebooks"}`}
-                        className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3 text-sm ${styles.input}`}
+                        placeholder={`Search ${selectedNotebook ? "notes" : "subjects"}`}
+                        className={`min-w-0 flex-1 bg-transparent py-2 text-sm outline-none ${styles.studyPlaceholder} ${styles.studyFocusRing}`}
                     />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            aria-label={`Clear ${selectedNotebook ? "note" : "subject"} search`}
+                            className={`shrink-0 rounded p-1 ${styles.secondaryText} ${styles.studyFocusRing}`}
+                        >
+                            <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                    )}
                 </label>
                 {!selectedNotebook && headerAction}
             </div>
@@ -117,13 +128,13 @@ export default function NotebookNotePicker({
                     </p>
                 )
             ) : filteredNotebooks.length ? (
-                <ul className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                <ul className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
                     {filteredNotebooks.map((notebook) => (
                         <li key={notebook.id}>
                             <button
                                 type="button"
                                 onClick={() => onSelectNotebook?.(notebook)}
-                                aria-label={`Choose ${notebook.name || notebook.title} and select a note`}
+                                aria-label={`Choose ${notebook.name || notebook.title} ${notebookActionLabel}`}
                                 className={`group flex min-h-40 w-full flex-col justify-between rounded-xl border p-4 text-left transition ${styles.secondaryBgHover} ${styles.border} ${styles.secondaryBg} ${styles.studyFocusRing}`}
                             >
                                 <span className="flex flex-col items-start gap-3">
@@ -143,9 +154,12 @@ export default function NotebookNotePicker({
                     ))}
                 </ul>
             ) : (
-                <p className={`rounded-xl border border-dashed p-5 text-sm ${styles.border} ${styles.secondaryText}`}>
-                    {query ? `No notebooks match “${searchQuery.trim()}”.` : emptyMessage}
-                </p>
+                <div>
+                    <p className={`rounded-xl border border-dashed p-5 text-sm ${styles.border} ${styles.secondaryText}`}>
+                        {query ? `No subjects match “${searchQuery.trim()}”.` : emptyMessage}
+                    </p>
+                    {!query && emptyAction && <div className="mt-3">{emptyAction}</div>}
+                </div>
             )}
         </section>
     );

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sortNotebooksNewestFirst } from "./dashboardHelpers.js";
+import { formatStudyDuration, sortNotebooksNewestFirst, waitForMinimumSkeleton } from "./dashboardHelpers.js";
 
 test("sortNotebooksNewestFirst orders by creation date without mutating the input", () => {
     const notebooks = [
@@ -13,4 +13,18 @@ test("sortNotebooksNewestFirst orders by creation date without mutating the inpu
         ["newer", "older"],
     );
     assert.deepEqual(notebooks.map((notebook) => notebook.id), ["older", "newer"]);
+});
+
+test("waitForMinimumSkeleton keeps a quick load visible for at least two seconds", async () => {
+    const startedAt = Date.now();
+    await waitForMinimumSkeleton(startedAt);
+    assert.ok(Date.now() - startedAt >= 2000);
+});
+
+test("formatStudyDuration rounds actual time to readable minutes and hours without seconds", () => {
+    assert.equal(formatStudyDuration(45 * 60), "45 mins");
+    assert.equal(formatStudyDuration(3600), "1 hr");
+    assert.equal(formatStudyDuration(90 * 60), "1.5 hrs");
+    assert.equal(formatStudyDuration(615), "10 mins");
+    assert.equal(formatStudyDuration(3601), "1 hr");
 });

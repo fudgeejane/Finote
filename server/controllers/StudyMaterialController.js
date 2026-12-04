@@ -6,9 +6,9 @@ const StudyMaterial = require("../models/StudyMaterial");
 const StudyProgress = require("../models/StudyProgress");
 const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
 const NotebookMatchingBatch = require("../models/NotebookMatchingBatch");
-const { createNotification } = require("../services/NotificationService");
 const AIStudyTools = require("../services/AIStudyTools");
 const uniqueName = require("../utils/uniqueName");
+const { gradeAutoGradableQuestions, isAutoGradableQuestion } = require("../utils/mockExamScoring");
 const { recordLearningActivity, validZone } = require("../utils/recordLearningActivity");
 
 const MAX_TITLE_LENGTH = 100;
@@ -21,14 +21,10 @@ const QUESTION_TYPES = [
   "Identification",
   "Enumeration",
   "Problem Solving",
+  "Short Answer",
+  "Essay",
+  "Fill in the Blanks",
 ];
-const MANUAL_REVIEW_TYPES = new Set(["Enumeration", "Problem Solving"]);
-
-function isAutoGradableQuestion(question) {
-  return !MANUAL_REVIEW_TYPES.has(question.type) &&
-    (Boolean(question.options?.length) || ["True or False", "Fill in the Blanks", "Identification", "Matching Type"].includes(question.type));
-}
-
 function validationError(message) {
   const error = new Error(message);
   error.statusCode = 400;
@@ -89,20 +85,18 @@ function validateInput(body) {
   ) {
     throw validationError("Instructions must be 1,000 characters or fewer.");
   }
-  const difficulty = body.difficulty === undefined ? "Medium" : body.difficulty;
-  if (body.type === "mock-exams" && !["Easy", "Medium", "Hard"].includes(difficulty)) {
-    throw validationError("Exam difficulty must be Easy, Medium, or Hard.");
+  if (body.type === "mock-exams" && Object.hasOwn(body, "difficulty")) {
+    throw validationError("Difficulty is not configurable for mock exams.");
   }
-  const questionTypes = body.questionTypes === undefined
-    ? QUESTION_TYPES
-    : body.questionTypes;
-  if (body.type === "mock-exams" && (
-    !Array.isArray(questionTypes) ||
-    !questionTypes.length ||
-    questionTypes.some((type) => !QUESTION_TYPES.includes(type)) ||
-    new Set(questionTypes).size !== questionTypes.length
-  )) {
-    throw validationError("Choose one or more valid mock exam question types.");
+  if (body.type === "mock-exams" && Object.hasOwn(body, "questionTypes")) {
+    throw validationError("Question formats are selected by AI from the selected notes.");
+  }
+  const durationMinutes = body.durationMinutes === undefined ? 60 : body.durationMinutes;
+  if (
+    body.type === "mock-exams" &&
+    (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 240)
+  ) {
+    throw validationError("Exam time must be between 1 and 240 minutes.");
   }
   return {
     title: readTitle(body.title),
@@ -110,8 +104,7 @@ function validateInput(body) {
     notebookId: body.notebookId,
     noteIds,
     totalQuestions: body.totalQuestions,
-    difficulty,
-    questionTypes: body.type === "mock-exams" ? questionTypes : undefined,
+    durationMinutes: body.type === "mock-exams" ? durationMinutes : undefined,
     instructions: (body.instructions || "").trim(),
   };
 }
@@ -157,7 +150,7 @@ function isRecallAnswerCorrect(submitted, expected) {
   return answer === correctAnswer || answer.replace(/\s+analysis$/, "") === correctAnswer;
 }
 
-function validateGeneratedContent(type, result, totalQuestions, questionTypes = QUESTION_TYPES) {
+function validateGeneratedContent(type, result, totalQuestions) {
   if (type === "mock-exams") {
     if (!Array.isArray(result?.questions) || result.questions.length !== totalQuestions) {
       throw validationError("The AI did not generate the requested number of questions. Please try again.");
@@ -170,14 +163,28 @@ function validateGeneratedContent(type, result, totalQuestions, questionTypes = 
         id: randomUUID(),
         type: readText(question.type, "question type", 60),
         prompt: readText(question.prompt, "question", 5000),
-        answer: readText(question.answer, "answer", 5000),
+        answer: "",
         explanation: "",
       };
       if (!QUESTION_TYPES.includes(normalized.type)) {
         throw validationError("The AI returned an unsupported question type. Please try again.");
       }
-      if (!questionTypes.includes(normalized.type)) {
-        throw validationError("The AI returned a question type that was not selected. Please try again.");
+      if (normalized.type === "Enumeration") {
+        if (!Array.isArray(question.answerItems) || question.answerItems.length < 2 || question.answerItems.length > 20) {
+          throw validationError("The AI returned an invalid enumeration answer. Please try again.");
+        }
+        normalized.answerItems = question.answerItems.map((item) =>
+          readText(item, "enumeration answer item", 1000)
+        );
+        if (!uniqueBy(normalized.answerItems, (item) => item)) {
+          throw validationError("The AI returned duplicate enumeration answer items. Please try again.");
+        }
+        normalized.answer = normalized.answerItems.join(" | ");
+      } else {
+        normalized.answer = readText(question.answer, "answer", 5000);
+        if (question.answerItems !== undefined) {
+          throw validationError("Only Enumeration questions may contain answer items.");
+        }
       }
       if (normalized.type === "True or False") {
         if (!["true", "false"].includes(normalized.answer.toLowerCase())) {
@@ -197,10 +204,9 @@ function validateGeneratedContent(type, result, totalQuestions, questionTypes = 
       if (normalized.type === "Multiple Choice") {
         if (
           !Array.isArray(question.options) ||
-          question.options.length < 2 ||
-          question.options.length > 6
+          question.options.length !== 4
         ) {
-          throw validationError("The AI returned invalid answer choices. Please try again.");
+          throw validationError("Multiple Choice questions must have exactly four answer choices. Please try again.");
         }
         normalized.options = question.options.map((option) =>
           readText(option, "answer choice", 1000)
@@ -256,8 +262,8 @@ function serializeMaterial(material) {
     })),
     description: material.description || "",
     instructions: material.instructions || "",
-    difficulty: material.difficulty || "Medium",
     questionTypes: material.questionTypes || [],
+    durationMinutes: material.type === "mock-exams" ? material.durationMinutes || 60 : undefined,
     questions: material.questions || [],
     cards: material.cards || [],
     createdAt: material.createdAt,
@@ -284,7 +290,13 @@ function handleError(res, error, action) {
               : error.code === "AI_UPSTREAM"
                 ? "The AI provider returned an error. Please try again shortly."
                 : error.message;
-    return res.status(error.statusCode).json({ error: message });
+    const responseStatus = error.code === "AI_RATE_LIMIT" ? 429 : error.statusCode;
+    const responseBody = { error: message };
+    if (error.code === "AI_RATE_LIMIT" && Number.isInteger(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+      res.set("Retry-After", String(error.retryAfterSeconds));
+      responseBody.retryAfterSeconds = error.retryAfterSeconds;
+    }
+    return res.status(responseStatus).json(responseBody);
   }
   console.error(`${action} failed (${error.code || "UNKNOWN"}):`, error.message);
   return res.status(500).json({ error: `Could not ${action}.` });
@@ -296,7 +308,7 @@ async function generate(req, res) {
     const notebook = await Notebook.findOne({
       _id: input.notebookId,
       user: req.user._id,
-    }).select("_id");
+    }).select("_id name");
     if (!notebook) {
       return res.status(404).json({ error: "Notebook not found." });
     }
@@ -313,17 +325,15 @@ async function generate(req, res) {
     const generated = await AIStudyTools.generateStudyMaterial({
       type: input.type,
       title: input.title,
+      subjectName: notebook.name,
       notes,
       totalQuestions: input.totalQuestions,
-      difficulty: input.difficulty,
-      questionTypes: input.questionTypes,
       instructions: input.instructions,
     });
     const content = validateGeneratedContent(
       input.type,
       generated,
-      input.totalQuestions,
-      input.questionTypes
+      input.totalQuestions
     );
     const existingTitles = await StudyMaterial.distinct("title", {
       user: req.user._id,
@@ -334,8 +344,10 @@ async function generate(req, res) {
       type: input.type,
       title: uniqueName(input.title, existingTitles, MAX_TITLE_LENGTH),
       instructions: input.instructions,
-      difficulty: input.difficulty,
-      questionTypes: input.questionTypes,
+      durationMinutes: input.type === "mock-exams" ? input.durationMinutes : undefined,
+      questionTypes: input.type === "mock-exams"
+        ? [...new Set(content.questions.map((question) => question.type))]
+        : undefined,
       sourceNotebook: notebook._id,
       sourceNotes: notes.map((note) => ({ note: note._id, title: note.title })),
       ...content,
@@ -490,14 +502,14 @@ async function update(req, res) {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       throw validationError("Exam settings must be an object.");
     }
-    const allowedFields = ["title", "description", "instructions", "difficulty"];
+    const allowedFields = ["title", "description", "instructions"];
     if (Object.keys(req.body).some((field) => !allowedFields.includes(field))) {
       throw validationError("Questions and answers cannot be edited. Change only exam-level settings.");
     }
     const existingMaterial = await StudyMaterial.findOne({
       _id: req.params.materialId,
       user: req.user._id,
-    }).select("type title description instructions difficulty");
+    }).select("type title description instructions");
     if (!existingMaterial) {
       return res.status(404).json({ error: "Study material not found." });
     }
@@ -518,12 +530,6 @@ async function update(req, res) {
         }
         changes[field] = req.body[field].trim();
       }
-    }
-    if (Object.hasOwn(req.body, "difficulty")) {
-      if (existingMaterial.type !== "mock-exams" || !["Easy", "Medium", "Hard"].includes(req.body.difficulty)) {
-        throw validationError("Exam difficulty must be Easy, Medium, or Hard.");
-      }
-      changes.difficulty = req.body.difficulty;
     }
     if (!Object.keys(changes).length) throw validationError("Provide an exam-level setting to update.");
     const material = await StudyMaterial.findOneAndUpdate(
@@ -563,7 +569,11 @@ async function readProgress(req, res) {
   const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id }).select("_id");
   if (!material) return res.status(404).json({ error: "Study material not found." });
   const progress = await StudyProgress.findOne({ user: req.user._id, material: material._id }).lean();
-  return res.json({ state: progress?.state || {}, attempts: progress?.attempts || [] });
+  return res.json({
+    state: progress?.state || {},
+    attempts: progress?.attempts || [],
+    flashcardSessions: progress?.flashcardSessions || [],
+  });
 }
 
 async function saveProgress(req, res) {
@@ -575,26 +585,66 @@ async function saveProgress(req, res) {
   return res.json({ state: progress.state });
 }
 
+function hasCompleteExamAnswer(question, answer) {
+  if (typeof answer !== "string" || !answer.trim()) return false;
+  if (question.type === "Enumeration") {
+    let items;
+    try { items = JSON.parse(answer); }
+    catch { return false; }
+    return Array.isArray(items) &&
+      Array.isArray(question.answerItems) &&
+      question.answerItems.length > 0 &&
+      items.length === question.answerItems.length &&
+      items.every((item) => typeof item === "string" && Boolean(item.trim()));
+  }
+  if (question.type === "Matching Type") {
+    let matches;
+    try { matches = JSON.parse(answer); }
+    catch { return false; }
+    return matches &&
+      typeof matches === "object" &&
+      !Array.isArray(matches) &&
+      Array.isArray(question.matchingTerms) &&
+      question.matchingTerms.length > 0 &&
+      question.matchingTerms.every((_, index) =>
+        typeof matches[String(index + 1)] === "string" &&
+        Boolean(matches[String(index + 1)].trim())
+      );
+  }
+  return true;
+}
+
 async function saveAttempt(req, res) {
   if (!mongoose.isValidObjectId(req.params.materialId)) return res.status(400).json({ error: "Study material ID is invalid." });
-  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" }).select("_id title questions sourceNotebook");
+  const material = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" }).select("_id title questions sourceNotebook durationMinutes");
   if (!material) return res.status(404).json({ error: "Mock exam not found." });
   if (!req.body || typeof req.body.answers !== "object" || Array.isArray(req.body.answers) || typeof req.body.submissionId !== "string" || !/^[\w-]{1,100}$/.test(req.body.submissionId)) return res.status(400).json({ error: "Exam attempt is invalid." });
   if (req.body.timezone !== undefined && !validZone(req.body.timezone)) return res.status(400).json({ error: "Timezone must be a valid IANA timezone." });
-  if (Object.keys(req.body).some((key) => !["answers", "submissionId", "timezone", "score"].includes(key))) return res.status(400).json({ error: "Exam attempt is invalid." });
-  const normalized = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  if (Object.keys(req.body).some((key) => !["answers", "submissionId", "timezone", "score", "timeSpentSeconds"].includes(key))) return res.status(400).json({ error: "Exam attempt is invalid." });
   const questions = material.questions || [];
-  const gradable = questions.filter(isAutoGradableQuestion);
-  const correctCount = gradable.filter((q) => normalized(req.body.answers[q.id || q.prompt]) === normalized(q.answer)).length;
+  if (questions.some((question) =>
+    !hasCompleteExamAnswer(question, req.body.answers[question.id || question.prompt])
+  )) {
+    return res.status(400).json({ error: "Answer every question before submitting the exam." });
+  }
+  const durationSeconds = (material.durationMinutes || 60) * 60;
+  if (
+    req.body.timeSpentSeconds !== undefined &&
+    (!Number.isInteger(req.body.timeSpentSeconds) ||
+      req.body.timeSpentSeconds < 0 ||
+      req.body.timeSpentSeconds > durationSeconds)
+  ) return res.status(400).json({ error: "Exam duration is invalid." });
+  const { gradableQuestions: gradable, correctCount } = gradeAutoGradableQuestions(questions, req.body.answers);
   const fullyGradable = gradable.length > 0 && gradable.length === questions.length;
   const score = fullyGradable ? Math.round(correctCount / gradable.length * 100) : null;
   const attempt = {
     submissionId: req.body.submissionId,
     answers: req.body.answers,
     completedAt: new Date(),
+    ...(req.body.timeSpentSeconds !== undefined ? { timeSpentSeconds: req.body.timeSpentSeconds } : {}),
     score,
-    correctCount: fullyGradable ? correctCount : null,
-    questionCount: fullyGradable ? gradable.length : 0,
+    correctCount: gradable.length ? correctCount : null,
+    questionCount: gradable.length,
     notebookId: material.sourceNotebook,
   };
   const filter = { user: req.user._id, material: material._id };
@@ -604,15 +654,6 @@ async function saveAttempt(req, res) {
   const result = progress || await StudyProgress.findOne(filter);
   const storedAttempt = result.attempts.find((item) => item.submissionId === attempt.submissionId);
   await recordLearningActivity({ user: req.user._id, eventId: `exam:${material._id}:${attempt.submissionId}`, type: "mock-exam-submitted", reference: material._id, notebookId: material.sourceNotebook, title: "", score: storedAttempt?.score ?? score, correctCount: storedAttempt?.correctCount ?? attempt.correctCount, questionCount: storedAttempt?.questionCount ?? attempt.questionCount, occurredAt: storedAttempt?.completedAt || attempt.completedAt, timezone: req.body.timezone });
-  await createNotification({
-    user: req.user._id,
-    dedupeKey: `exam:${material._id}:${attempt.submissionId}`,
-    type: "exam-result",
-    title: "Your exam results are ready",
-    message: `${material.title || "Your mock exam"}: ${score == null ? "Review your submitted answers." : `you scored ${score}%.`}`,
-    href: `/mock-exams/${material._id}`,
-    occurredAt: storedAttempt?.completedAt || attempt.completedAt,
-  });
   return res.status(201).json({ attempts: result.attempts });
 }
 
@@ -626,19 +667,21 @@ async function completeFlashcardSession(req, res) {
   const unique = new Set(indices);
   if (unique.size !== indices.length || indices.some((index) => !Number.isInteger(index) || index < 0 || index >= material.cards.length)) return res.status(400).json({ error: "Card order is invalid." });
   if (Object.entries(ratings).some(([index, rating]) => !/^\d+$/.test(index) || Number(index) < 0 || Number(index) >= material.cards.length || !["got-it", "review-again"].includes(rating))) return res.status(400).json({ error: "Card ratings are invalid." });
-  if (indices.some((index) => !["got-it", "review-again"].includes(ratings[index]))) return res.status(400).json({ error: "Rate every card in the completed round." });
   const gotIt = indices.filter((index) => ratings[index] === "got-it").length;
-  const reviewAgain = indices.length - gotIt;
+  const reviewAgain = indices.filter((index) => ratings[index] === "review-again").length;
   const completedAt = new Date();
   const filter = { user: req.user._id, material: material._id };
-  const cardResults = indices.map((cardIndex) => ({ cardIndex, rating: ratings[cardIndex] }));
-  const session = { sessionId, completedAt, cardsReviewed: indices.length, gotIt, reviewAgain, cardResults, notebookId: material.sourceNotebook };
+  const cardResults = indices
+    .filter((cardIndex) => ["got-it", "review-again"].includes(ratings[cardIndex]))
+    .map((cardIndex) => ({ cardIndex, rating: ratings[cardIndex] }));
+  const session = { sessionId, completedAt, indices, cardsReviewed: indices.length, gotIt, reviewAgain, cardResults, notebookId: material.sourceNotebook };
   try { await StudyProgress.updateOne(filter, { $setOnInsert: { user: req.user._id, material: material._id } }, { upsert: true }); }
   catch (error) { if (error.code !== 11000) throw error; }
   await StudyProgress.updateOne({ ...filter, "flashcardSessions.sessionId": { $ne: sessionId } }, { $push: { flashcardSessions: { $each: [session], $slice: -500 } } });
   const stored = await StudyProgress.findOne(filter).lean();
   const prior = (stored.flashcardSessions || []).find((item) => item.sessionId === sessionId);
   if (prior.cardsReviewed !== indices.length || prior.gotIt !== gotIt || prior.reviewAgain !== reviewAgain ||
+      (prior.indices && JSON.stringify(prior.indices) !== JSON.stringify(indices)) ||
       (prior.cardResults && JSON.stringify(prior.cardResults) !== JSON.stringify(cardResults))) return res.status(409).json({ error: "Session ID was already used for a different completed round." });
   await recordLearningActivity({ user: req.user._id, eventId: `flashcards:${material._id}:${sessionId}`, type: "flashcards-completed", reference: material._id, notebookId: material.sourceNotebook, title: material.title, session: sessionId, cardsReviewed: indices.length, gotIt, reviewAgain, cardResults, occurredAt: prior.completedAt, timezone });
   return res.status(201).json({ session: prior });
@@ -1318,7 +1361,21 @@ async function createMissedFlashcards(req, res) {
   const exam = await StudyMaterial.findOne({ _id: req.params.materialId, user: req.user._id, type: "mock-exams" });
   if (!exam) return res.status(404).json({ error: "Mock exam not found." });
   const answers = req.body?.answers || {};
-  const missed = exam.questions.filter((q) => isAutoGradableQuestion(q) && String(answers[q.id || q.prompt] || "").trim().replace(/\s+/g, " ").toLowerCase() !== q.answer.trim().replace(/\s+/g, " ").toLowerCase());
+  const normalizedAnswer = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const missed = exam.questions.filter((question) => {
+    if (!isAutoGradableQuestion(question)) return false;
+    const submitted = answers[question.id || question.prompt];
+    if (question.type !== "Enumeration") {
+      return normalizedAnswer(submitted) !== normalizedAnswer(question.answer);
+    }
+    let items;
+    try { items = JSON.parse(String(submitted || "[]")); }
+    catch { return true; }
+    if (!Array.isArray(items) || items.length !== question.answerItems?.length) return true;
+    const actual = items.map(normalizedAnswer).sort();
+    const expected = question.answerItems.map(normalizedAnswer).sort();
+    return !actual.every((item, index) => item && item === expected[index]);
+  });
   if (!missed.length) return res.status(400).json({ error: "There are no missed automatically gradable questions to turn into flashcards." });
   const existingTitles = await StudyMaterial.distinct("title", { user: req.user._id, type: "flashcards" });
   const material = await StudyMaterial.create({ user: req.user._id, type: "flashcards", title: uniqueName(`${exam.title} missed questions`, existingTitles, MAX_TITLE_LENGTH), sourceNotebook: exam.sourceNotebook, sourceNotes: exam.sourceNotes, cards: missed.map((q) => ({ question: q.prompt, answer: q.answer })) });

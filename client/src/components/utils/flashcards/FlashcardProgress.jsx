@@ -8,23 +8,11 @@ export default function FlashcardProgress({
     ratedCount,
     reviewCount,
     reviewOnly,
-    saveStatus,
     styles,
 }) {
-    const roundLabel = complete
-        ? `${reviewOnly ? "Focused review" : "Full-deck"} round complete`
-        : reviewOnly ? "Focused missed-card review" : "Full-deck round";
-    const saveLabel = saveStatus === "saved"
-        ? "progress saved"
-        : saveStatus === "saving" || saveStatus === "pending"
-            ? "saving progress..."
-            : "";
-
     return (
-        <div className="mt-1 w-full max-w-7xl">
-            <p role="status" className={`text-sm ${styles.studyMutedText}`}>
-                {roundLabel}{saveLabel ? ` · ${saveLabel}` : ""}
-            </p>
+        <div className="mt-12 w-full max-w-7xl">
+           
             <div
                 role="progressbar"
                 aria-label={reviewOnly ? "Focused review progress" : "Flashcard deck progress"}

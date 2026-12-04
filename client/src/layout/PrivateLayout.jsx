@@ -23,6 +23,7 @@ import {
   PanelLeftOpen,
   Puzzle,
   Search,
+  ShieldCheck,
   Settings,
   Sun,
   Timer,
@@ -57,10 +58,21 @@ const navigation = [
   },
 ];
 
-function SidebarSections({ styles, mobileDrawerOpen, onNavigate }) {
+function SidebarSections({ styles, mobileDrawerOpen, onNavigate, isAdmin }) {
+  const sections = isAdmin
+    ? [
+        ...navigation,
+        {
+          label: "Administration",
+          items: [
+            { label: "Login Activity", to: "/admin/login-activity", icon: ShieldCheck },
+          ],
+        },
+      ]
+    : navigation;
   return (
     <nav aria-label="Main navigation" className="modal-scroll min-h-0 flex-1 space-y-3 overflow-y-auto lg:space-y-6">
-      {navigation.map((section) => (
+      {sections.map((section) => (
         <section
           key={section.label}
           aria-labelledby={`sidebar-${section.label.toLowerCase().replace(" ", "-")}`}
@@ -534,6 +546,7 @@ export default function PrivateLayout() {
           <SidebarSections
             styles={styles}
             mobileDrawerOpen={mobileSidebarOpen}
+            isAdmin={user?.role === "admin"}
             onNavigate={() => {
               if (mobileSidebarOpen) {
                 setMobileSidebarOpen(false);
@@ -651,7 +664,7 @@ export default function PrivateLayout() {
                       className={({ isActive }) =>
                         `flex w-full items-center gap-2 px-4 py-2.5 text-xs font-medium transition-colors ${
                           isActive
-                            ? `${styles.blueBg2} ${styles.blueText}`
+                            ? `${styles.secondaryBgActive}`
                             : `${styles.sidebarText} ${styles.secondaryBgHover}`
                         }`
                       }

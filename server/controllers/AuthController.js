@@ -14,7 +14,13 @@ const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const Session = require("../models/Session");
-const { createNotification } = require("../services/NotificationService");
+const LoginHistory = require("../models/LoginHistory");
+const { getClientMetadata } = require("../services/SessionMetadata");
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_CHANGE_ATTEMPTS = 5;
+const MAX_PASSWORD_RESET_ATTEMPTS = 3;
+const PASSWORD_RESET_LOCK_DURATION_MS = 60 * 60 * 1000;
 
 const DATABASE_UNAVAILABLE_ERROR_NAMES = new Set([
   "MongooseServerSelectionError",
@@ -29,6 +35,93 @@ const DATABASE_UNAVAILABLE_ERROR_NAMES = new Set([
 function isDatabaseUnavailable(error) {
   return mongoose.connection.readyState !== 1 ||
     DATABASE_UNAVAILABLE_ERROR_NAMES.has(error?.name);
+}
+
+function getPasswordResetLockResponse(user, res) {
+  const lockedUntil = user.passwordResetLockedUntil;
+  const retryAfterSeconds = lockedUntil
+    ? Math.ceil((lockedUntil.getTime() - Date.now()) / 1000)
+    : 0;
+  if (retryAfterSeconds <= 0) return false;
+
+  const retryMinutes = Math.ceil(retryAfterSeconds / 60);
+  res.status(429).json({
+    error: `Too many incorrect reset code attempts. Request a new code in ${retryMinutes} minute${retryMinutes === 1 ? "" : "s"}.`,
+    retryAfterSeconds,
+  });
+  return true;
+}
+
+async function clearExpiredPasswordResetLock(user) {
+  if (
+    user.passwordResetLockedUntil &&
+    user.passwordResetLockedUntil <= new Date()
+  ) {
+    user.passwordResetFailedAttempts = 0;
+    user.passwordResetLockedUntil = undefined;
+    await user.save();
+  }
+}
+
+async function enforcePasswordResetLock(user, res) {
+  if (user.passwordResetLockedUntil) {
+    if (getPasswordResetLockResponse(user, res)) return true;
+    await clearExpiredPasswordResetLock(user);
+    return false;
+  }
+
+  if ((user.passwordResetFailedAttempts || 0) < MAX_PASSWORD_RESET_ATTEMPTS) {
+    return false;
+  }
+
+  user.passwordResetLockedUntil = new Date(
+    Date.now() + PASSWORD_RESET_LOCK_DURATION_MS,
+  );
+  user.passwordResetCodeHash = undefined;
+  user.passwordResetExpiresAt = undefined;
+  await user.save();
+  return getPasswordResetLockResponse(user, res);
+}
+
+async function rejectPasswordResetCode(user, res) {
+  const updatedUser = await User.findByIdAndUpdate(
+    user._id,
+    { $inc: { passwordResetFailedAttempts: 1 } },
+    { returnDocument: "after" },
+  ).select("+passwordResetFailedAttempts");
+  if (!updatedUser) {
+    throw new Error("User disappeared while recording a reset code attempt.");
+  }
+
+  const attempts = updatedUser.passwordResetFailedAttempts;
+  if (attempts >= MAX_PASSWORD_RESET_ATTEMPTS) {
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          passwordResetFailedAttempts: MAX_PASSWORD_RESET_ATTEMPTS,
+          passwordResetLockedUntil: new Date(
+            Date.now() + PASSWORD_RESET_LOCK_DURATION_MS,
+          ),
+        },
+        $unset: {
+          passwordResetCodeHash: "",
+          passwordResetExpiresAt: "",
+        },
+      },
+    );
+
+    res.status(429).json({
+      error: "Too many incorrect reset code attempts. Request a new code in 60 minutes.",
+      retryAfterSeconds: 60 * 60,
+    });
+    return;
+  }
+
+  res.status(400).json({
+    error: "Invalid or expired reset code.",
+    attemptsRemaining: MAX_PASSWORD_RESET_ATTEMPTS - attempts,
+  });
 }
 
 function getRefreshCookieName() {
@@ -54,7 +147,22 @@ function hashRefreshToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-function createAccessToken(user, sessionExpiresAt) {
+async function revokeSessions(filter, revokeReason, revokedAt = new Date()) {
+  const activeFilter = { ...filter, revokedAt: null };
+  const sessionIds = await Session.distinct("sessionId", activeFilter);
+  const result = await Session.updateMany(activeFilter, {
+    $set: { revokedAt, revokeReason },
+  });
+  if (sessionIds.length) {
+    await LoginHistory.updateMany(
+      { sessionId: { $in: sessionIds }, logoutDate: null },
+      { $set: { logoutDate: revokedAt, status: "Logged Out" } }
+    );
+  }
+  return result;
+}
+
+function createAccessToken(user, sessionExpiresAt, sessionId) {
   const remainingSessionSeconds = Math.floor(
     (sessionExpiresAt.getTime() - Date.now()) / 1000
   );
@@ -68,6 +176,7 @@ function createAccessToken(user, sessionExpiresAt) {
       sub: user._id.toString(),
       typ: "access",
       tokenVersion: user.tokenVersion,
+      sid: sessionId,
     },
     process.env.JWT_ACCESS_SECRET,
     { expiresIn: lifetimeSeconds }
@@ -80,6 +189,7 @@ function publicUser(user) {
     email: user.email,
     firstName: user.firstName,
     lastName: user.lastName,
+    role: user.role || "user",
     emailVerified: Boolean(user.emailVerifiedAt),
     profileComplete:
       getProfileCompletionPercentage(user) === 100 &&
@@ -100,6 +210,17 @@ async function register(req, res) {
       return res
         .status(400)
         .json({ error: "Password must be between 8 and 72 characters." });
+    }
+
+    if (
+      !/\p{L}/u.test(password) ||
+      !/\p{N}/u.test(password) ||
+      !/[^\p{L}\p{N}\s]/u.test(password)
+    ) {
+      return res.status(400).json({
+        error:
+          "Password must be at least 8 characters and include a mix of letters, numbers, and symbols.",
+      });
     }
 
     const existingUser = await User.findOne({ email });
@@ -285,13 +406,17 @@ async function login(req, res) {
     const sessionId = crypto.randomUUID();
     const familyId = crypto.randomUUID();
     const refreshToken = crypto.randomBytes(64).toString("base64url");
+    const clientMetadata = await getClientMetadata(req);
 
     const sessionDays = rememberMe
       ? Number(process.env.REMEMBER_ME_DAYS || 30)
       : Number(process.env.REFRESH_TOKEN_DAYS || 15);
 
     const expiresAt = new Date(Date.now() + sessionDays * 24 * 60 * 60 * 1000);
-    const accessToken = createAccessToken(user, expiresAt);
+    const historyExpiresAt = new Date(
+      expiresAt.getTime() + 180 * 24 * 60 * 60 * 1000
+    );
+    const accessToken = createAccessToken(user, expiresAt, sessionId);
 
     const refreshTokenHash = hashRefreshToken(refreshToken);
 
@@ -300,10 +425,35 @@ async function login(req, res) {
       refreshTokenHash,
       sessionId,
       familyId,
-      expiresAt,
+      sessionExpiresAt: expiresAt,
+      expiresAt: historyExpiresAt,
       rememberMe,
-      userAgent: req.get("user-agent") || "",
+      ...clientMetadata,
     });
+
+    try {
+      await LoginHistory.create({
+        userId: user._id,
+        sessionId,
+        fullName: [user.firstName, user.middleName, user.lastName]
+          .filter(Boolean)
+          .join(" "),
+        email: user.email,
+        ipAddress: clientMetadata.ipAddress,
+        browser: clientMetadata.browser,
+        browserVersion: clientMetadata.browserVersion,
+        operatingSystem: clientMetadata.os,
+        operatingSystemVersion: clientMetadata.osVersion,
+        device: clientMetadata.deviceType,
+        userAgent: clientMetadata.userAgent,
+        location: clientMetadata.location,
+        loginDate: new Date(),
+        sessionExpiresAt: expiresAt,
+      });
+    } catch (error) {
+      await Session.deleteOne({ sessionId });
+      throw error;
+    }
 
     res.cookie(getRefreshCookieName(), refreshToken, getRefreshCookieOptions(expiresAt));
 
@@ -337,10 +487,7 @@ async function refresh(req, res) {
         rotatedRefreshTokenHashes: refreshTokenHash,
       });
       if (reusedSession && !reusedSession.revokedAt) {
-        await Session.updateMany(
-          { familyId: reusedSession.familyId, revokedAt: null },
-          { $set: { revokedAt: new Date(), revokeReason: "reuse" } }
-        );
+        await revokeSessions({ familyId: reusedSession.familyId }, "reuse");
       }
 
       clearRefreshCookie(res);
@@ -349,10 +496,7 @@ async function refresh(req, res) {
 
     if (session.revokedAt) {
       if (session.revokeReason === "rotated") {
-        await Session.updateMany(
-          { familyId: session.familyId, revokedAt: null },
-          { $set: { revokedAt: new Date(), revokeReason: "reuse" } }
-        );
+        await revokeSessions({ familyId: session.familyId }, "reuse");
       }
 
       clearRefreshCookie(res);
@@ -360,33 +504,31 @@ async function refresh(req, res) {
     }
 
     const now = new Date();
-    if (session.expiresAt.getTime() <= now.getTime() + 1000) {
-      await Session.updateOne(
-        { _id: session._id, revokedAt: null },
-        { $set: { revokedAt: now, revokeReason: "expired" } }
-      );
+    const sessionExpiresAt = session.sessionExpiresAt || session.expiresAt;
+    if (sessionExpiresAt.getTime() <= now.getTime() + 1000) {
+      await revokeSessions({ _id: session._id }, "expired", now);
       clearRefreshCookie(res);
       return res.status(401).json({ error: "Invalid or expired refresh token." });
     }
 
     const user = await User.findById(session.user);
     if (!user || !user.emailVerifiedAt) {
-      await Session.updateOne(
-        { _id: session._id, revokedAt: null },
-        { $set: { revokedAt: now, revokeReason: "logout" } }
-      );
+      await revokeSessions({ _id: session._id }, "logout", now);
       clearRefreshCookie(res);
       return res.status(401).json({ error: "Session is no longer valid." });
     }
 
-    const accessToken = createAccessToken(user, session.expiresAt);
+    const accessToken = createAccessToken(user, sessionExpiresAt, session.sessionId);
     const newRefreshToken = crypto.randomBytes(64).toString("base64url");
     const rotatedSession = await Session.findOneAndUpdate(
       {
         _id: session._id,
         refreshTokenHash,
         revokedAt: null,
-        expiresAt: { $gt: now },
+        $or: [
+          { sessionExpiresAt: { $gt: now } },
+          { sessionExpiresAt: null, expiresAt: { $gt: now } },
+        ],
       },
       {
         $set: {
@@ -408,10 +550,7 @@ async function refresh(req, res) {
         rotatedRefreshTokenHashes: refreshTokenHash,
       });
       if (reusedSession && !reusedSession.revokedAt) {
-        await Session.updateMany(
-          { familyId: reusedSession.familyId, revokedAt: null },
-          { $set: { revokedAt: new Date(), revokeReason: "reuse" } }
-        );
+        await revokeSessions({ familyId: reusedSession.familyId }, "reuse");
       }
 
       clearRefreshCookie(res);
@@ -421,7 +560,7 @@ async function refresh(req, res) {
     res.cookie(
       getRefreshCookieName(),
       newRefreshToken,
-      getRefreshCookieOptions(session.expiresAt)
+      getRefreshCookieOptions(sessionExpiresAt)
     );
 
     return res.status(200).json({
@@ -443,13 +582,21 @@ async function logout(req, res) {
 
   try {
     if (typeof refreshToken === "string" && refreshToken) {
-      await Session.updateOne(
+      const loggedOutAt = new Date();
+      const session = await Session.findOneAndUpdate(
         {
           refreshTokenHash: hashRefreshToken(refreshToken),
           revokedAt: null,
         },
-        { $set: { revokedAt: new Date(), revokeReason: "logout" } }
+        { $set: { revokedAt: loggedOutAt, revokeReason: "logout" } },
+        { returnDocument: "before" }
       );
+      if (session) {
+        await LoginHistory.updateOne(
+          { sessionId: session.sessionId, status: "Active" },
+          { $set: { logoutDate: loggedOutAt, status: "Logged Out" } }
+        );
+      }
     }
 
     clearRefreshCookie(res);
@@ -475,10 +622,14 @@ async function forgotPassword(req, res) {
     const user = await User.findOne({
       email,
       emailVerifiedAt: { $ne: null },
-    }).select("+passwordResetCodeHash +passwordResetExpiresAt");
+    }).select(
+      "+passwordResetCodeHash +passwordResetExpiresAt +passwordResetFailedAttempts +passwordResetLockedUntil"
+    );
 
     // Keep the response the same whether the account exists or not.
     if (user) {
+      if (await enforcePasswordResetLock(user, res)) return;
+
       const code = createVerificationCode();
 
       user.passwordResetCodeHash = hashCode(code);
@@ -504,22 +655,30 @@ async function verifyResetCode(req, res) {
     const email = String(req.body.email || "").trim().toLowerCase();
     const code = String(req.body.code || "").trim();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+    if (!EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ error: "Invalid or expired reset code." });
     }
 
     const user = await User.findOne({ email }).select(
-      "+passwordResetCodeHash +passwordResetExpiresAt"
+      "+passwordResetCodeHash +passwordResetExpiresAt +passwordResetFailedAttempts +passwordResetLockedUntil"
     );
+    if (user?.emailVerifiedAt) {
+      if (await enforcePasswordResetLock(user, res)) return;
+    }
 
     const valid =
       user &&
       user.emailVerifiedAt &&
+      /^\d{6}$/.test(code) &&
       user.passwordResetCodeHash &&
       user.passwordResetExpiresAt > new Date() &&
       codeMatches(code, user.passwordResetCodeHash);
 
     if (!valid) {
+      if (user?.emailVerifiedAt) {
+        await rejectPasswordResetCode(user, res);
+        return;
+      }
       return res.status(400).json({ error: "Invalid or expired reset code." });
     }
 
@@ -542,56 +701,45 @@ async function resetPassword(req, res) {
       });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+    if (!EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ error: "Invalid or expired reset code." });
     }
 
     const user = await User.findOne({ email }).select(
-      "+passwordResetCodeHash +passwordResetExpiresAt"
+      "+passwordResetCodeHash +passwordResetExpiresAt +passwordResetFailedAttempts +passwordResetLockedUntil"
     );
+    if (user?.emailVerifiedAt) {
+      if (await enforcePasswordResetLock(user, res)) return;
+    }
 
     const valid =
       user &&
       user.emailVerifiedAt &&
+      /^\d{6}$/.test(code) &&
       user.passwordResetCodeHash &&
       user.passwordResetExpiresAt > new Date() &&
       codeMatches(code, user.passwordResetCodeHash);
 
     if (!valid) {
+      if (user?.emailVerifiedAt) {
+        await rejectPasswordResetCode(user, res);
+        return;
+      }
       return res.status(400).json({ error: "Invalid or expired reset code." });
     }
 
     // Revoke sessions first. If saving the password then fails, the user can
     // request another code and sign in again; old refresh sessions stay revoked.
-    await Session.updateMany(
-      { user: user._id, revokedAt: null },
-      {
-        $set: {
-          revokedAt: new Date(),
-          revokeReason: "password-reset",
-        },
-      }
-    );
+    await revokeSessions({ user: user._id }, "password-reset");
 
     user.passwordHash = await bcrypt.hash(newPassword, 12);
     user.passwordResetCodeHash = undefined;
     user.passwordResetExpiresAt = undefined;
+    user.passwordResetFailedAttempts = 0;
+    user.passwordResetLockedUntil = undefined;
     user.tokenVersion = (user.tokenVersion || 0) + 1;
 
     await user.save();
-
-    try {
-      await createNotification({
-        user: user._id,
-        dedupeKey: `password-reset:${user.tokenVersion}`,
-        type: "account-security",
-        title: "Your password was changed",
-        message: "Your Finote password was reset. Sign in again with your new password.",
-        href: "/settings",
-      });
-    } catch (notificationError) {
-      console.error("Password reset notification could not be created:", notificationError.message);
-    }
 
     clearRefreshCookie(res);
 
@@ -601,6 +749,240 @@ async function resetPassword(req, res) {
   } catch (error) {
     console.error("Password reset failed:", error.message);
     return res.status(500).json({ error: "Could not reset password." });
+  }
+}
+
+async function requestEmailChange(req, res) {
+  try {
+    const currentEmail = String(req.body.currentEmail || "").trim().toLowerCase();
+    const newEmail = String(req.body.newEmail || "").trim().toLowerCase();
+    const currentPassword = String(req.body.currentPassword || "");
+
+    if (!EMAIL_PATTERN.test(currentEmail) || !EMAIL_PATTERN.test(newEmail)) {
+      return res.status(400).json({ error: "Enter valid email addresses." });
+    }
+    if (currentEmail !== req.user.email) {
+      return res.status(400).json({ error: "Your current email address does not match your account." });
+    }
+    if (newEmail === currentEmail) {
+      return res.status(400).json({ error: "Enter a different email address." });
+    }
+
+    const user = await User.findById(req.user._id).select("+passwordHash");
+    if (!user || user.email !== currentEmail) {
+      return res.status(400).json({ error: "Your current email address does not match your account." });
+    }
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      return res.status(401).json({ error: "Your current password is incorrect." });
+    }
+    if (await User.exists({ email: newEmail })) {
+      return res.status(409).json({ error: "An account with that email already exists." });
+    }
+
+    const code = createVerificationCode();
+    const codeHash = hashCode(code);
+    user.pendingEmail = newEmail;
+    user.emailChangeCodeHash = codeHash;
+    user.emailChangeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    user.emailChangeAttempts = 0;
+    await user.save();
+
+    try {
+      await sendVerificationEmail(newEmail, code);
+    } catch (emailError) {
+      await User.updateOne(
+        { _id: user._id, emailChangeCodeHash: codeHash },
+        {
+          $unset: {
+            pendingEmail: "",
+            emailChangeCodeHash: "",
+            emailChangeExpiresAt: "",
+          },
+          $set: { emailChangeAttempts: 0 },
+        }
+      );
+      console.error("Email change verification delivery failed:", emailError.message);
+      return res.status(503).json({ error: "Could not send a verification code. Please try again." });
+    }
+
+    return res.status(200).json({ message: "A verification code was sent to your new email address." });
+  } catch (error) {
+    console.error("Email change request failed:", error.message);
+    return res.status(500).json({ error: "Could not start the email change." });
+  }
+}
+
+async function verifyEmailChange(req, res) {
+  try {
+    const code = String(req.body.code || "").trim();
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: "Invalid or expired email verification code." });
+    }
+
+    const user = await User.findById(req.user._id).select(
+      "+pendingEmail +emailChangeCodeHash +emailChangeExpiresAt +emailChangeAttempts"
+    );
+    const now = new Date();
+    if (
+      !user?.pendingEmail ||
+      !user.emailChangeCodeHash ||
+      !user.emailChangeExpiresAt ||
+      user.emailChangeExpiresAt <= now
+    ) {
+      return res.status(400).json({ error: "Invalid or expired email verification code." });
+    }
+    if (user.emailChangeAttempts >= MAX_EMAIL_CHANGE_ATTEMPTS) {
+      return res.status(429).json({ error: "Too many incorrect codes. Request a new verification code." });
+    }
+    if (!codeMatches(code, user.emailChangeCodeHash)) {
+      await User.updateOne(
+        {
+          _id: user._id,
+          emailChangeCodeHash: user.emailChangeCodeHash,
+          emailChangeAttempts: { $lt: MAX_EMAIL_CHANGE_ATTEMPTS },
+        },
+        { $inc: { emailChangeAttempts: 1 } }
+      );
+      return res.status(400).json({ error: "Invalid or expired email verification code." });
+    }
+
+    await revokeSessions({ user: user._id }, "email-change", now);
+
+    let updatedUser;
+    try {
+      updatedUser = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          pendingEmail: user.pendingEmail,
+          emailChangeCodeHash: user.emailChangeCodeHash,
+          emailChangeExpiresAt: { $gt: now },
+          emailChangeAttempts: { $lt: MAX_EMAIL_CHANGE_ATTEMPTS },
+        },
+        {
+          $set: { email: user.pendingEmail, emailVerifiedAt: now, emailChangeAttempts: 0 },
+          $unset: {
+            pendingEmail: "",
+            emailChangeCodeHash: "",
+            emailChangeExpiresAt: "",
+          },
+          $inc: { tokenVersion: 1 },
+        },
+        { returnDocument: "after" }
+      );
+    } catch (error) {
+      if (error?.code === 11000) {
+        return res.status(409).json({ error: "That email address is no longer available. Request a new code." });
+      }
+      throw error;
+    }
+
+    if (!updatedUser) {
+      return res.status(400).json({ error: "Invalid or expired email verification code." });
+    }
+
+    clearRefreshCookie(res);
+    return res.status(200).json({
+      message: "Email address updated. Sign in again with your new email address.",
+    });
+  } catch (error) {
+    console.error("Email change verification failed:", error.message);
+    return res.status(500).json({ error: "Could not verify the email change." });
+  }
+}
+
+async function getLoginSessions(req, res) {
+  try {
+    const sessions = await Session.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    const now = Date.now();
+    return res.status(200).json({
+      sessions: sessions.map((session) => {
+        const location = session.location || {};
+        const locationParts = [location.city, location.region, location.country].filter(Boolean);
+        const sessionExpiresAt = new Date(
+          session.sessionExpiresAt || session.expiresAt
+        ).getTime();
+        return {
+          sessionId: session.sessionId,
+          browser: session.browser || "Unknown browser",
+          browserVersion: session.browserVersion || "",
+          os: session.os || "Unknown platform",
+          osVersion: session.osVersion || "",
+          deviceType: session.deviceType || "Desktop",
+          approximateLocation: locationParts.length
+            ? locationParts.join(", ")
+            : "Location unavailable",
+          loginAt: session.createdAt,
+          lastActiveAt: session.lastUsedAt || session.createdAt,
+          status: !session.revokedAt && sessionExpiresAt > now ? "Active" : "Logged Out",
+          isCurrentDevice: session.sessionId === req.sessionId,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error("Login activity could not be loaded:", error.message);
+    return res.status(500).json({ error: "Could not load login activity." });
+  }
+}
+
+async function logoutSession(req, res) {
+  try {
+    const { sessionId } = req.params;
+    if (!/^[\da-f-]{36}$/i.test(sessionId)) {
+      return res.status(400).json({ error: "Invalid login session." });
+    }
+
+    const now = new Date();
+    const result = await Session.updateOne(
+      {
+        user: req.user._id,
+        sessionId,
+        revokedAt: null,
+        $or: [
+          { sessionExpiresAt: { $gt: now } },
+          { sessionExpiresAt: null, expiresAt: { $gt: now } },
+        ],
+      },
+      { $set: { revokedAt: now, revokeReason: "logout" } }
+    );
+    if (!result.matchedCount) {
+      const ownedSession = await Session.exists({ user: req.user._id, sessionId });
+      if (!ownedSession) return res.status(404).json({ error: "Login session not found." });
+      return res.status(409).json({ error: "That login session is no longer active." });
+    }
+
+    await LoginHistory.updateOne(
+      { sessionId, status: "Active" },
+      { $set: { logoutDate: now, status: "Logged Out" } }
+    );
+
+    if (sessionId === req.sessionId) clearRefreshCookie(res);
+    return res.status(200).json({ message: "Device logged out." });
+  } catch (error) {
+    console.error("Login session could not be revoked:", error.message);
+    return res.status(500).json({ error: "Could not log out that device." });
+  }
+}
+
+async function logoutAllSessions(req, res) {
+  try {
+    const now = new Date();
+    await revokeSessions({ user: req.user._id }, "logout-all", now);
+    await User.updateOne(
+      { _id: req.user._id },
+      {
+        $set: { loginHistoryClearedAt: now },
+        $inc: { tokenVersion: 1 },
+      }
+    );
+    await LoginHistory.deleteMany({ userId: req.user._id });
+    clearRefreshCookie(res);
+    return res.status(200).json({ message: "All devices have been logged out." });
+  } catch (error) {
+    console.error("All login sessions could not be revoked:", error.message);
+    return res.status(500).json({ error: "Could not log out all devices." });
   }
 }
 
@@ -619,22 +1001,10 @@ async function changePassword(req, res) {
       return res.status(400).json({ error: "Choose a password you have not used before." });
     }
     const now = new Date();
-    await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: now, revokeReason: "password-reset" } });
+    await revokeSessions({ user: user._id }, "password-reset", now);
     user.passwordHash = await bcrypt.hash(newPassword, 12);
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
-    try {
-      await createNotification({
-        user: user._id,
-        dedupeKey: `password-change:${user.tokenVersion}`,
-        type: "account-security",
-        title: "Your password was changed",
-        message: "Your Finote password was changed. Sign in again with your new password.",
-        href: "/settings",
-      });
-    } catch (notificationError) {
-      console.error("Password change notification could not be created:", notificationError.message);
-    }
     return res.status(200).json({ message: "Password changed. Sign in again with your new password." });
   } catch (error) {
     console.error("Password change failed:", error.message);
@@ -652,5 +1022,10 @@ module.exports = {
   forgotPassword,
   verifyResetCode,
   resetPassword,
+  requestEmailChange,
+  verifyEmailChange,
+  getLoginSessions,
+  logoutSession,
+  logoutAllSessions,
   changePassword,
 };

@@ -55,6 +55,63 @@ test("sends source-grounded JSON generation through Groq Chat Completions", asyn
   }
 });
 
+test("chooses mock exam formats from the selected notes instead of forcing every format", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let call;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1/";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    call = { url: String(url), options };
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [{
+                type: "Problem Solving",
+                prompt: "Calculate the total using the supplied formula.",
+                answer: "42",
+                explanation: "Substitute the note's values into the formula.",
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const result = await AIStudyTools.generateStudyMaterial({
+      type: "mock-exams",
+      title: "Math exam",
+      subjectName: "Mathematics",
+      notes: [{ title: "Linear formula", content: "Use y = 2x. When x = 21, y = 42." }],
+      totalQuestions: 1,
+    });
+    const request = JSON.parse(call.options.body);
+    const task = request.messages[1].content;
+
+    assert.equal(result.questions[0].type, "Problem Solving");
+    assert.match(task, /choose only the question formats that genuinely suit their content/i);
+    assert.match(task, /smallest useful set of formats/i);
+    assert.match(task, /Never include a format merely for variety or use every format by default/i);
+    assert.match(task, /Problem Solving only when the notes provide formulas, rules, or procedures/i);
+    assert.match(task, /include Problem Solving when the selected notes support it/i);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("retries rejected flashcard JSON mode without response-format constraints", async () => {
   const previous = {
     fetch: global.fetch,
@@ -571,6 +628,58 @@ test("generates a glossary with the defined entries response shape from the supp
     assert.match(request.messages[1].content, /Keep each term concise and label-like.*main idea from the notes/);
     assert.match(request.messages[1].content, /Retrieval augmented generation grounds output/);
     assert.doesNotMatch(request.messages[1].content, /<h2>/);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("generates teacher-style, specific concepts grounded in the selected note", async () => {
+  const previous = {
+    fetch: global.fetch,
+    apiKey: process.env.GROQ_API_KEY,
+    baseUrl: process.env.GROQ_BASE_URL,
+    model: process.env.GROQ_MODEL,
+  };
+  let call;
+  process.env.GROQ_API_KEY = "server-only-test-key";
+  process.env.GROQ_BASE_URL = "https://groq.test/openai/v1";
+  process.env.GROQ_MODEL = "openai/gpt-oss-20b";
+  global.fetch = async (url, options) => {
+    call = { url: String(url), options };
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              glossary: [{ term: "Router", definition: "A device that moves data between networks." }],
+              keyConcepts: [{
+                title: "How a router moves data between networks",
+                detail: "A router connects separate networks and forwards data between them. For example, it helps devices on a home network reach services on the internet.",
+              }],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  try {
+    const guide = await AIStudyTools.generateStudyGuide({
+      title: "Fundamentals",
+      content: "<p>A router connects separate networks and forwards data between them.</p>",
+    });
+
+    assert.equal(guide.keyConcepts[0].title, "How a router moves data between networks");
+    const request = JSON.parse(call.options.body);
+    assert.match(request.messages[0].content, /patient subject teacher/i);
+    assert.match(request.messages[1].content, /do not merely turn its headings into a summary/i);
+    assert.match(request.messages[1].content, /Avoid generic titles such as "Introduction to/i);
+    assert.match(request.messages[1].content, /how or why it works in 2-4 clear, student-friendly sentences/i);
+    assert.match(request.messages[1].content, /A router connects separate networks/);
   } finally {
     global.fetch = previous.fetch;
     for (const [key, value] of [["GROQ_API_KEY", previous.apiKey], ["GROQ_BASE_URL", previous.baseUrl], ["GROQ_MODEL", previous.model]]) {

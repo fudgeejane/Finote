@@ -1,4 +1,4 @@
-import { MoreVertical, Pencil, Plus } from "lucide-react";
+import { MoreVertical, Plus } from "lucide-react";
 import { formatChatDate } from "./finnieUtils";
 
 export default function FinnieSidebar({

@@ -2,17 +2,18 @@ const Notification = require("../models/Notification");
 const User = require("../models/User");
 
 const preferenceFields = {
-  examResult: ["examResult", "Exam results"],
   classReminder: ["classReminder", "Class reminders"],
   eventReminder: ["eventReminder", "Event reminders"],
-  accountSecurity: ["accountSecurity", "Account and security updates"],
+  announcement: ["announcement", "Announcements"],
 };
+
+const visibleNotificationTypes = ["class-reminder", "event-reminder", "announcement"];
 
 async function list(req, res) {
   try {
     const [notifications, unreadCount] = await Promise.all([
-      Notification.find({ user: req.user._id, inAppEnabled: { $ne: false } }).sort({ occurredAt: -1 }).limit(50).select("type title message href occurredAt createdAt readAt").lean(),
-      Notification.countDocuments({ user: req.user._id, inAppEnabled: { $ne: false }, readAt: null }),
+      Notification.find({ user: req.user._id, type: { $in: visibleNotificationTypes }, inAppEnabled: { $ne: false } }).sort({ occurredAt: -1 }).limit(50).select("type title message href occurredAt createdAt readAt").lean(),
+      Notification.countDocuments({ user: req.user._id, type: { $in: visibleNotificationTypes }, inAppEnabled: { $ne: false }, readAt: null }),
     ]);
     return res.json({ notifications, unreadCount });
   } catch (error) { console.error("Notification list failed:", error.message); return res.status(500).json({ error: "Could not load notifications." }); }
@@ -20,12 +21,12 @@ async function list(req, res) {
 
 async function markRead(req, res) {
   try {
-    if (req.params.id === "all") await Notification.updateMany({ user: req.user._id, inAppEnabled: { $ne: false }, readAt: null }, { $set: { readAt: new Date() } });
+    if (req.params.id === "all") await Notification.updateMany({ user: req.user._id, type: { $in: visibleNotificationTypes }, inAppEnabled: { $ne: false }, readAt: null }, { $set: { readAt: new Date() } });
     else {
-      const notification = await Notification.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, { $set: { readAt: new Date() } }, { new: true });
+      const notification = await Notification.findOneAndUpdate({ _id: req.params.id, user: req.user._id, type: { $in: visibleNotificationTypes } }, { $set: { readAt: new Date() } }, { new: true });
       if (!notification) return res.status(404).json({ error: "Notification not found." });
     }
-    const unreadCount = await Notification.countDocuments({ user: req.user._id, inAppEnabled: { $ne: false }, readAt: null });
+    const unreadCount = await Notification.countDocuments({ user: req.user._id, type: { $in: visibleNotificationTypes }, inAppEnabled: { $ne: false }, readAt: null });
     return res.json({ unreadCount });
   } catch (error) { console.error("Notification update failed:", error.message); return res.status(500).json({ error: "Could not update notification." }); }
 }

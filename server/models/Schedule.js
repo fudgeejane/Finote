@@ -10,7 +10,11 @@ const scheduleSchema = new mongoose.Schema({
   days: { type: [{ type: String, enum: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }], required: true },
   room: { type: String, trim: true, maxlength: 80, default: "" },
   building: { type: String, trim: true, maxlength: 120, default: "" },
-  type: { type: String, enum: ["Lecture", "Laboratory", "Online", "Hybrid"], default: "Lecture" },
+  type: {
+    type: String,
+    enum: ["Lecture", "Laboratory", "Lecture & Laboratory", "Online", "Hybrid"],
+    default: "Lecture",
+  },
   section: { type: String, trim: true, maxlength: 80, default: "" },
   notes: { type: String, trim: true, maxlength: 2000, default: "" },
   color: { type: String, match: /^#[\da-f]{6}$/i, default: "#3b82f6" },

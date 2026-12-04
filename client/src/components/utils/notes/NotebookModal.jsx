@@ -7,7 +7,7 @@ export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDel
 
     const isDelete = mode === "delete";
     const isEdit = mode === "edit";
-    const heading = isDelete ? "Delete notebook?" : isEdit ? "Edit notebook" : "Create a new notebook";
+    const heading = isDelete ? "Delete subject?" : isEdit ? "Edit subject" : "Create a new subject";
 
     return (
         <div
@@ -36,7 +36,7 @@ export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDel
                             </h2>
                             {!isDelete && (
                                 <p className={`mt-1 text-sm ${styles.secondaryText}`}>
-                                    {isEdit ? "Update the name of this notebook." : "Give your new notebook a name."}
+                                    {isEdit ? "Update the name of this subject." : "Give your new subject a name."}
                                 </p>
                             )}
                         </div>
@@ -46,19 +46,19 @@ export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDel
                     <div className="px-6 pb-2">
                         {isDelete ? (
                             <p className={`text-sm ${styles.secondaryText}`}>
-                                Are you sure you want to delete this? 
+                                Are you sure you want to delete this subject?
                                 <span className={`font-semibold ${styles.primaryText}`}>  {notebook?.title}</span> and its contents will be permanently deleted.
                             </p>
                         ) : (
                             <label className={`block text-sm font-semibold ${styles.primaryText}`}>
-                                Notebook name
+                                Subject name
                                 <input
                                     autoFocus
                                     value={title}
                                     onChange={(event) => setTitle(event.target.value)}
                                     maxLength={120}
-                                    placeholder="Untitled Notebook"
-                                    className={`mt-2 w-full rounded-lg border px-3 py-2.5 font-normal ${styles.input} ${styles.border}`}
+                                    placeholder="Untitled subject"
+                                    className={`mt-2 w-full rounded-lg border px-3 py-2.5 font-normal ${styles.input}`}
                                 />
                             </label>
                         )}
@@ -74,7 +74,7 @@ export default function NotebookModal({ mode, notebook, onClose, onSubmit, onDel
                             </button>
                         ) : (
                             <button type="submit" disabled={!title.trim() || busy} className={`rounded-lg px-4 py-2 text-sm ${styles.buttonPrimary} ${styles.blueBg2hover}`}>
-                                {isEdit ? "Save changes" : "Create notebook"}
+                                {isEdit ? "Save changes" : "Create subject"}
                             </button>
                         )}
                     </footer>

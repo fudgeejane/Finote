@@ -37,6 +37,33 @@ function toMetric(metric) {
     };
 }
 
+function toPageTools(tools = {}) {
+    return {
+        flashcards: {
+            ...tools.flashcards,
+            score: toMetric(tools.flashcards?.score ?? tools.flashcards?.gotItRate),
+            gotItRate: toMetric(tools.flashcards?.gotItRate),
+            recent: [],
+        },
+        mockExams: {
+            ...tools.mockExams,
+            average: toMetric(tools.mockExams?.average),
+            recent: [],
+        },
+        recallRush: {
+            ...tools.recallRush,
+            averageAccuracy: toMetric(tools.recallRush?.averageAccuracy),
+            passRate: toMetric(tools.recallRush?.passRate),
+            recent: [],
+        },
+        matchingType: {
+            ...tools.matchingType,
+            averageAccuracy: toMetric(tools.matchingType?.averageAccuracy),
+            recent: [],
+        },
+    };
+}
+
 function toPageSummary(progress, notebookId) {
     const trendByDate = new Map(progress.trend.map((day) => [day.date, day]));
     const activityByDay = progress.heatmapDays.map((day) => {
@@ -59,7 +86,6 @@ function toPageSummary(progress, notebookId) {
                 ? item.status.charAt(0).toUpperCase() + item.status.slice(1)
                 : `${item.score}%`,
     }));
-    const tools = progress.toolMetrics;
     const notebookList = filterByNotebook(progress.notebooks, notebookId);
     const selectedDays = progress.trend.map((day) => ({
         ...day,
@@ -92,29 +118,10 @@ function toPageSummary(progress, notebookId) {
         mostActiveDay,
         bestPerformanceDay,
         notebooks: notebookList,
-        tools: {
-            flashcards: {
-                ...tools.flashcards,
-                gotItRate: toMetric(tools.flashcards.gotItRate),
-                recent: [],
-            },
-            mockExams: {
-                ...tools.mockExams,
-                average: toMetric(tools.mockExams.average),
-                recent: [],
-            },
-            recallRush: {
-                ...tools.recallRush,
-                averageAccuracy: toMetric(tools.recallRush.averageAccuracy),
-                passRate: toMetric(tools.recallRush.passRate),
-                recent: [],
-            },
-            matchingType: {
-                ...tools.matchingType,
-                averageAccuracy: toMetric(tools.matchingType.averageAccuracy),
-                recent: [],
-            },
-        },
+        allTimeCompletedCount: progress.allTimeCompletedCount || 0,
+        allTimeToolHistoryCounts: progress.allTimeToolHistoryCounts || EMPTY_COUNTS,
+        allTimeTools: toPageTools(progress.allTimeToolMetrics),
+        tools: toPageTools(progress.toolMetrics),
         days: activityByDay.filter((day) => day.date >= progress.week.start && day.date <= progress.week.end).map((day) => ({
             ...day,
             weekday: new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" })
@@ -235,10 +242,19 @@ export function useProgressInsights(enabled, notebookId = "all") {
     }, [apiRequest, enabled, notebookId, requestKey, timezone]);
 
     const isCurrent = result.key === requestKey;
+    const notebooks = isCurrent ? result.insights?.notebooks || [] : [];
+    const insightsByNotebook = Object.fromEntries(
+        notebooks.map((item) => [item.notebookId, item.insight])
+    );
+    const doingBestByNotebook = Object.fromEntries(
+        notebooks.map((item) => [item.notebookId, item.doingBest])
+    );
     const recommendationsByNotebook = Object.fromEntries(
-        (isCurrent ? result.insights?.notebooks || [] : []).map((item) => [item.notebookId, item.recommendations])
+        notebooks.map((item) => [item.notebookId, item.recommendations])
     );
     return {
+        insightsByNotebook,
+        doingBestByNotebook,
         recommendationsByNotebook,
         status: !enabled ? "idle" : isCurrent ? result.status : "loading",
         error: isCurrent ? result.error : "",

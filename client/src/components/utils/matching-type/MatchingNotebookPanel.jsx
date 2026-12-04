@@ -11,6 +11,10 @@ export default function MatchingNotebookPanel({
     onRetryGeneration,
     gameStats,
     activeRound,
+    roundComplete,
+    completionDismissed,
+    onViewResults,
+    onPlayAgain,
     onRestart,
     readyToStart,
     countdown,
@@ -78,6 +82,25 @@ export default function MatchingNotebookPanel({
                         >
                             <RotateCcw className="h-4 w-4" aria-hidden="true" />
                             Shuffle and restart
+                        </button>
+                    </div>
+                )}
+
+                {roundComplete && completionDismissed && (
+                    <div className="mt-4 flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={onViewResults}
+                            className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-semibold ${styles.buttonPrimary} ${styles.studyFocusRing}`}
+                        >
+                            View results
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onPlayAgain}
+                            className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-semibold ${styles.buttonFrost} ${styles.studyFocusRing}`}
+                        >
+                            Play again
                         </button>
                     </div>
                 )}

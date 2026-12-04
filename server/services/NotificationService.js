@@ -2,9 +2,11 @@ const Notification = require("../models/Notification");
 const User = require("../models/User");
 const { sendNotificationEmail } = require("./EmailService");
 
-const preferenceKey = { "exam-result": "examResult", "class-reminder": "classReminder", "event-reminder": "eventReminder", "account-security": "accountSecurity" };
+const preferenceKey = { "class-reminder": "classReminder", "event-reminder": "eventReminder", announcement: "announcement" };
+const visibleNotificationTypes = Object.keys(preferenceKey);
 
 async function createNotification({ user: userId, dedupeKey, type, title, message, href, occurredAt = new Date(), reminderData = null }) {
+  if (!visibleNotificationTypes.includes(type)) return null;
   const user = await User.findById(userId).select("notificationPreferences").lean();
   if (!user) return null;
   const preference = user.notificationPreferences?.[preferenceKey[type]] || {};
@@ -22,7 +24,7 @@ async function createNotification({ user: userId, dedupeKey, type, title, messag
 }
 
 async function processPendingNotificationEmails(now = new Date()) {
-  const pending = await Notification.find({ "email.status": "pending", "email.retryAt": { $lte: now } }).sort({ createdAt: 1 }).limit(50).lean();
+  const pending = await Notification.find({ type: { $in: visibleNotificationTypes }, "email.status": "pending", "email.retryAt": { $lte: now } }).sort({ createdAt: 1 }).limit(50).lean();
   for (const item of pending) {
     const claimed = await Notification.findOneAndUpdate(
       { _id: item._id, "email.status": "pending", "email.retryAt": { $lte: now } },

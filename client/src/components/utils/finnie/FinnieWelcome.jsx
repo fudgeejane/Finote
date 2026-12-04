@@ -33,7 +33,7 @@ export default function FinnieWelcome({ sending, onSuggest, styles }) {
                 Choose a chat from the sidebar, or ask Finnie about your notebooks, notes, or Finote study tools.
             </p>
             <div className="mt-7 flex items-center flex-wrap justify-center gap-1.5 max-w-7xl">
-                {SUGGESTIONS.map(({ title, detail, icon: Icon }) => (
+                {SUGGESTIONS.map(({ title }) => (
                     <button
                         key={title}
                         type="button"

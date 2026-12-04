@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Check, ChevronRight, CircleX, History, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import useDialogFocus from "../dialogs/useDialogFocus";
 import {
     isRecallRushPassing,
@@ -113,7 +114,7 @@ function AttemptDetailModal({ attempt, styles, onClose }) {
     const date = new Date(attempt.completedAt);
     useDialogFocus(modalRef, onClose, false, true);
 
-    return (
+    return createPortal(
         <div
             className="modal-overlay"
             role="presentation"
@@ -155,7 +156,8 @@ function AttemptDetailModal({ attempt, styles, onClose }) {
                     <AttemptAnswers attempt={attempt} styles={styles} />
                 </div>
             </section>
-        </div>
+        </div>,
+        document.body
     );
 }
 
@@ -173,7 +175,7 @@ export default function RecallRushHistory({ attempts, styles, noteTitle, compact
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`inline-flex  ${compactButton ? "w-auto" : "w-full sm:w-auto"} shrink-0 items-center justify-center gap-1 rounded-lg border px-4 py-2 text-sm font-medium ${styles.border} ${styles.buttonFrost}`}
+                className={`inline-flex min-h-11 ${compactButton ? "w-auto" : "w-full sm:w-auto"} shrink-0 items-center justify-center gap-1 rounded-lg border px-4 py-2 text-sm font-medium ${styles.border} ${styles.buttonFrost} ${styles.studyFocusRing}`}
                 aria-haspopup="dialog"
                 aria-expanded={open}
             >
@@ -181,7 +183,7 @@ export default function RecallRushHistory({ attempts, styles, noteTitle, compact
                  History
                 
             </button>
-            {open && (
+            {open && createPortal(
                 <div
                     className="drawer-overlay"
                     role="presentation"
@@ -241,7 +243,8 @@ export default function RecallRushHistory({ attempts, styles, noteTitle, compact
                             )}
                         </div>
                     </section>
-                </div>
+                </div>,
+                document.body
             )}
             {open && selectedAttempt && (
                 <AttemptDetailModal

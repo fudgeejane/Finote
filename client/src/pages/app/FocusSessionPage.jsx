@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import { useAuth } from "../../auth/AuthContext";
 import { useBlocker } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
@@ -11,7 +11,7 @@ import BreakScreen from "../../components/utils/focus-session/BreakScreen";
 import SessionExitModal from "../../components/utils/focus-session/SessionExitModal";
 import useFocusSession, { useFocusSessionMode } from "../../features/focus-session/hooks/useFocusSession";
 import useFocusTimer from "../../features/focus-session/hooks/useFocusTimer";
-import { normalizeDurationParts, validateDurationParts } from "../../features/focus-session/utils/focusSessionUtils";
+import { getActualStudySeconds, normalizeDurationParts, validateDurationParts } from "../../features/focus-session/utils/focusSessionUtils";
 
 function makeSessionId() {
     if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -188,10 +188,19 @@ export default function FocusSessionPage() {
 
         finishRequestStartedRef.current = true;
         const completedSession = activeSession;
+        const studyDurationSeconds = completedSession.studyMinutes * 60;
+        const actualStudySeconds = getActualStudySeconds({
+            phase,
+            completedBreaks: cycle,
+            studyDurationSeconds,
+            remainingSeconds: timer.remaining,
+        });
         setExitOpen(false);
         setActiveSession(null);
         setPhase(STUDY_PHASE);
         setCycle(0);
+
+        if (actualStudySeconds < 1) return;
 
         try {
             await apiRequest("/learning-activity/focus-session-completed", {
@@ -199,20 +208,23 @@ export default function FocusSessionPage() {
                 body: JSON.stringify({
                     notebookId: completedSession.notebook.id || completedSession.notebook._id,
                     sessionId: completedSession.id,
-                    durationMinutes: completedSession.studyMinutes,
+                    durationSeconds: actualStudySeconds,
                     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
                 }),
             });
-        } catch {
-            // Finishing should return to setup even if activity saving fails.
+        } catch (error) {
+            toast.error(error.message || "The focus session ended, but its study time could not be recorded.");
         }
     }, [
         activeSession,
         apiRequest,
+        cycle,
+        phase,
         setActiveSession,
         setCycle,
         setExitOpen,
         setPhase,
+        timer.remaining,
     ]);
 
     const openExitConfirmation = useCallback(() => {
@@ -304,7 +316,6 @@ export default function FocusSessionPage() {
             <div className={`mx-auto w-full ${styles.primaryText}`}>
                 <FocusSetup
                     notebooks={sessionData.notebooks}
-                    selectedNotebookId={sessionData.selectedNotebookId}
                     onSelectNotebook={configureNotebook}
                     onConfigureTime={() => {
                         setTimeConfigOpen(true);

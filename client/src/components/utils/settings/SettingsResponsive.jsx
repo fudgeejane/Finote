@@ -50,7 +50,7 @@ function Field({
       id={id}
       value={value}
       onChange={onChange}
-      className={`min-h-11 w-full rounded-lg border px-3 py-2.5 text-sm ${styles.input} ${styles.border}`}
+      className="w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
     >
       <option value="">Select an option</option>
       {options.map(([key, name]) => (
@@ -70,7 +70,7 @@ function Field({
       max={type === "date" ? new Date().toISOString().slice(0, 10) : undefined}
       aria-invalid={Boolean(error)}
       aria-describedby={error ? `${id}-error` : undefined}
-      className={`min-h-11 w-full rounded-lg border px-3 py-2.5 text-sm ${styles.input} ${styles.border} ${readOnly ? "opacity-70" : ""}`}
+      className={`w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30 ${readOnly ? "opacity-70" : ""}`}
     />
   );
 
@@ -97,7 +97,14 @@ function Field({
   );
 }
 
-function PhoneField({ profile, setProfile, countries, styles, prefix, errors = {} }) {
+function PhoneField({
+  profile,
+  setProfile,
+  countries,
+  styles,
+  prefix,
+  errors = {},
+}) {
   const phoneFieldId = `${prefix}-phone`;
   const phoneErrorId = `${prefix}-phone-error`;
 
@@ -130,7 +137,7 @@ function PhoneField({ profile, setProfile, countries, styles, prefix, errors = {
           aria-label="Country calling code"
           value={profile.phoneCountry}
           onChange={handleCountryChange}
-          className={`min-h-11 min-w-0 rounded-lg border px-2 text-sm ${styles.input} ${styles.border}`}
+          className="min-w-0 w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
         >
           {countries.map(({ code }) => (
             <option key={code} value={code}>
@@ -146,7 +153,7 @@ function PhoneField({ profile, setProfile, countries, styles, prefix, errors = {
           onChange={handlePhoneChange}
           aria-invalid={Boolean(errors.phoneInput)}
           aria-describedby={errors.phoneInput ? phoneErrorId : undefined}
-          className={`min-h-11 min-w-0 rounded-lg border px-3 text-sm ${styles.input} ${styles.border}`}
+          className="min-w-0 w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
         />
       </div>
       {errors.phoneInput && (
@@ -181,7 +188,9 @@ function ProfileHeaderDropdown({
   );
 
   const name =
-    [user?.firstName, user?.middleName, user?.lastName].filter(Boolean).join(" ") ||
+    [user?.firstName, user?.middleName, user?.lastName]
+      .filter(Boolean)
+      .join(" ") ||
     user?.email ||
     "Your profile";
 
@@ -219,7 +228,17 @@ function ProfileHeaderDropdown({
         return;
       }
 
-      context.drawImage(image, x, y, side, side, 0, 0, canvas.width, canvas.height);
+      context.drawImage(
+        image,
+        x,
+        y,
+        side,
+        side,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
       canvas.toBlob((blob) => {
         if (!blob) {
           setCropError("Could not prepare this image. Try another photo.");
@@ -264,7 +283,11 @@ function ProfileHeaderDropdown({
           aria-haspopup="menu"
           className={`block rounded-full ${styles.studyFocusRing}`}
         >
-          <AvatarBlock user={user} styles={styles} size={centered ? "h-20 w-20" : "h-14 w-14"} />
+          <AvatarBlock
+            user={user}
+            styles={styles}
+            size={centered ? "h-20 w-20" : "h-14 w-14"}
+          />
           <span
             aria-hidden="true"
             className={`absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full border shadow-sm ${styles.border} ${styles.secondaryBg}`}
@@ -341,7 +364,9 @@ function ProfileHeaderDropdown({
               Adjust the square preview before uploading.
             </p>
             {previewUrl && (
-              <div className={`mx-auto mt-4 aspect-square w-64 overflow-hidden rounded-xl border ${styles.border}`}>
+              <div
+                className={`mx-auto mt-4 aspect-square w-64 overflow-hidden rounded-xl border ${styles.border}`}
+              >
                 <img
                   src={previewUrl}
                   alt="Square crop preview"
@@ -409,12 +434,12 @@ function ContactFields({
   errors,
 }) {
   return (
-    <section className={`border-t pt-5 ${styles.border}`}>
+    <section className={`border-t pt-7 ${styles.border}`}>
       <h2 className="text-lg font-semibold">Contact</h2>
       <p className={`mt-1 text-sm ${styles.secondaryText}`}>
         Your sign-in email is shown here. Phone is optional.
       </p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="mt-5 grid gap-2 sm:grid-cols-2">
         <Field
           id={`${prefix}-email`}
           label="Email address"
@@ -458,9 +483,11 @@ export function SettingsDesktop({
     setProfile((current) => ({ ...current, [key]: event.target.value }));
 
   return (
-    <div className="hidden sm:block">
-      <section className={`rounded-xl border p-5 lg:p-7 ${styles.border} ${styles.secondaryBg}`}>
-        <header className={`mb-6 space-y-4 border-b pb-6 ${styles.border}`}>
+    <div className="hidden lg:block">
+      <section
+        className={`rounded-xl border p-6 lg:p-8 ${styles.border} ${styles.secondaryBg}`}
+      >
+        <header className={`mb-8 space-y-5 border-b pb-7 ${styles.border}`}>
           <div>
             <h2 className="text-lg font-semibold">Personal details</h2>
             <p className={`mt-1 text-sm ${styles.secondaryText}`}>
@@ -476,9 +503,9 @@ export function SettingsDesktop({
           />
         </header>
 
-        <form onSubmit={onSave} className="space-y-6">
+        <form onSubmit={onSave} className="space-y-8">
           <section>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <Field
                 id="desktop-first-name"
                 label="First name"
@@ -534,7 +561,10 @@ export function SettingsDesktop({
           />
 
           <div className="flex items-center justify-end gap-4">
-            <span role="status" className={`mr-auto text-sm ${styles.secondaryText}`}>
+            <span
+              role="status"
+              className={`mr-auto text-sm ${styles.secondaryText}`}
+            >
               {feedback || (changed ? "Unsaved changes" : "All changes saved")}
             </span>
             <button
@@ -600,13 +630,13 @@ export function SettingsMobile({
         required={required}
         aria-invalid={Boolean(errors[key])}
         aria-describedby={errors[key] ? `mobile-${key}-error` : undefined}
-        className={`min-h-11 w-full bg-transparent text-right text-sm ${styles.primaryText} ${styles.studyFocusRing}`}
+        className="w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-right text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
       />,
       `mobile-${key}`,
     );
 
   return (
-    <div className="sm:hidden">
+    <div className="lg:hidden">
       <div
         className={`sticky top-16 z-20 -mx-3 flex h-12 items-center justify-between border-b px-4 ${styles.primaryBg} ${styles.border}`}
       >
@@ -632,7 +662,9 @@ export function SettingsMobile({
           centered
         />
 
-        <section className={`overflow-hidden rounded-xl border ${styles.border} ${styles.secondaryBg}`}>
+        <section
+          className={`overflow-hidden rounded-xl border ${styles.border} ${styles.secondaryBg}`}
+        >
           <h2 className={`px-4 pb-1 pt-3 text-xs ${styles.secondaryText}`}>
             Profile
           </h2>
@@ -647,7 +679,7 @@ export function SettingsMobile({
               value={profile.dateOfBirth}
               max={new Date().toISOString().slice(0, 10)}
               onChange={update("dateOfBirth")}
-              className={`min-h-11 w-full bg-transparent text-right text-sm ${styles.primaryText}`}
+              className="w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-right text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
             />,
             "mobile-dateOfBirth",
           )}
@@ -657,7 +689,7 @@ export function SettingsMobile({
               id="mobile-gender"
               value={profile.gender}
               onChange={update("gender")}
-              className={`min-h-11 w-full bg-transparent text-right text-sm ${styles.primaryText}`}
+              className="w-full rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] px-3 py-2.5 text-right text-sm text-[#333333] placeholder:text-[#707070] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-[#3A3A3A] dark:bg-[#292929] dark:text-[#E0E0E0] dark:placeholder:text-[#8A8A8A] dark:focus:border-blue-400 dark:focus:ring-blue-400/30"
             >
               <option value="">Select</option>
               {GENDER_OPTIONS.map(([key, name]) => (
@@ -670,13 +702,17 @@ export function SettingsMobile({
           )}
         </section>
 
-        <section className={`overflow-hidden rounded-xl border ${styles.border} ${styles.secondaryBg}`}>
+        <section
+          className={`overflow-hidden rounded-xl border ${styles.border} ${styles.secondaryBg}`}
+        >
           <h2 className={`px-4 pb-1 pt-3 text-xs ${styles.secondaryText}`}>
             Contact
           </h2>
           <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 px-4 py-3">
             <span className={`text-sm ${styles.secondaryText}`}>Email</span>
-            <span className={`block truncate text-right text-sm ${styles.secondaryText}`}>
+            <span
+              className={`block truncate text-right text-sm ${styles.secondaryText}`}
+            >
               {user?.email}
             </span>
           </div>
@@ -750,32 +786,46 @@ export function SettingsMobileNavigation({
   onSelect,
   styles,
 }) {
-  const sectionItems = sections.flatMap((section) => section.items);
-
   return (
-    <div className="pt-5 sm:hidden">
-      <h1 className="font-serif text-2xl font-semibold tracking-tight">Settings</h1>
+    <div className="pt-5 lg:hidden">
+      <h1 className="font-serif text-2xl font-semibold tracking-tight">
+        Settings
+      </h1>
       <p className={`mt-1 text-sm ${styles.secondaryText}`}>
         Manage your profile, notifications, and account.
       </p>
       <nav
         aria-label="Settings sections"
-        className={`mt-5 overflow-hidden rounded-xl border ${styles.border} ${styles.secondaryBg}`}
+        className={`mt-6 overflow-hidden rounded-xl border p-2 ${styles.border} ${styles.secondaryBg}`}
       >
-        {sectionItems.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onSelect(id)}
-            aria-current={activeSection === id ? "page" : undefined}
-            className={`flex min-h-12 w-full items-center justify-between border-b px-4 text-left text-sm font-medium last:border-0 ${styles.border} ${activeSection === id ? `${styles.blueText} ${styles.blueBg2}` : `${styles.primaryText} ${styles.secondaryBgHover}`} ${styles.studyFocusRing}`}
+        {sections.map((section, sectionIndex) => (
+          <div
+            key={section.title}
+            className={
+              sectionIndex > 0 ? `mt-2 border-t pt-2 ${styles.border}` : ""
+            }
           >
-            <span>{label}</span>
-            <ChevronRight
-              className={`h-4 w-4 ${styles.secondaryText}`}
-              aria-hidden="true"
-            />
-          </button>
+            <h2
+              className={`px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] ${styles.tertiaryText}`}
+            >
+              {section.title}
+            </h2>
+            {section.items.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelect(id)}
+                aria-current={activeSection === id ? "page" : undefined}
+                className={`flex min-h-12 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-medium ${activeSection === id ? `${styles.blueText} ${styles.blueBg2}` : `${styles.primaryText} ${styles.secondaryBgHover}`} ${styles.studyFocusRing}`}
+              >
+                <span>{label}</span>
+                <ChevronRight
+                  className={`h-4 w-4 ${styles.secondaryText}`}
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
     </div>

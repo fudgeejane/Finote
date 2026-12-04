@@ -16,8 +16,15 @@ const Schedule = require("../models/Schedule");
 const ScheduleReminder = require("../models/ScheduleReminder");
 const Notification = require("../models/Notification");
 const LearningActivity = require("../models/LearningActivity");
+const RecallRushProgress = require("../models/RecallRushProgress");
+const NotebookMatchingProgress = require("../models/NotebookMatchingProgress");
+const NotebookMatchingBatch = require("../models/NotebookMatchingBatch");
+const Conversation = require("../models/Conversation");
+const UpcomingEvent = require("../models/UpcomingEvent");
+const EventReminder = require("../models/EventReminder");
 const Suggestion = require("../models/Suggestion");
 const User = require("../models/User");
+const LoginHistory = require("../models/LoginHistory");
 
 const additionalInfoFields = {
   school: 120,
@@ -100,6 +107,7 @@ function getPublicProfile(user) {
   return {
     id: user._id,
     email: user.email,
+    role: user.role || "user",
     firstName: user.firstName,
     middleName: user.middleName,
     lastName: user.lastName,
@@ -469,6 +477,54 @@ function getProfile(req, res) {
   return res.status(200).json({ user: getPublicProfile(req.user) });
 }
 
+async function exportUserData(req, res) {
+  const owner = req.user._id;
+  try {
+    const [notes, notebooks, loginHistory] = await Promise.all([
+      Note.find({ user: owner }).lean(),
+      Notebook.find({ user: owner }).lean(),
+      LoginHistory.find({ userId: owner }).sort({ loginDate: -1 }).lean(),
+    ]);
+
+    const profile = {
+      id: String(req.user._id),
+      email: req.user.email,
+      firstName: req.user.firstName,
+      middleName: req.user.middleName,
+      lastName: req.user.lastName,
+      profileType: req.user.profileType,
+      dateOfBirth: req.user.dateOfBirth,
+      gender: req.user.gender,
+      contactNumber: req.user.contactNumber,
+      address: getDocumentValue(req.user.address),
+      additionalInfo: getDocumentValue(req.user.additionalInfo),
+      profilePictureUrl: req.user.profilePictureUrl,
+      emailVerifiedAt: req.user.emailVerifiedAt,
+      profileSetupCompleted: req.user.profileSetupCompleted,
+      profileCompletedAt: req.user.profileCompletedAt,
+      notificationPreferences: getDocumentValue(req.user.notificationPreferences),
+      focusSessionSettings: getDocumentValue(req.user.focusSessionSettings),
+      createdAt: req.user.createdAt,
+      updatedAt: req.user.updatedAt,
+    };
+    const exportedAt = new Date();
+
+    return res
+      .status(200)
+      .set("Cache-Control", "no-store")
+      .json({
+        exportedAt: exportedAt.toISOString(),
+        profile,
+        notes,
+        notebooks,
+        loginHistory,
+      });
+  } catch (error) {
+    console.error("User data export failed:", error.message);
+    return res.status(500).json({ error: "Could not export your data." });
+  }
+}
+
 async function updateFocusSessionSettings(req, res) {
   const settings = req.body;
   const settingNames = Object.keys(focusSessionDurationLimits);
@@ -520,18 +576,28 @@ async function deleteAccount(req, res) {
       return res.status(400).json({ error: "Your password is incorrect." });
     }
     const owner = user._id;
-    const schedules = await Schedule.find({ user: owner }).select("_id").lean();
+    const [schedules, events] = await Promise.all([
+      Schedule.find({ user: owner }).select("_id").lean(),
+      UpcomingEvent.find({ user: owner }).select("_id").lean(),
+    ]);
     await Promise.all([
       StudyProgress.deleteMany({ user: owner }),
       StudyMaterial.deleteMany({ user: owner }),
       LearningActivity.deleteMany({ user: owner }),
+      RecallRushProgress.deleteMany({ user: owner }),
+      NotebookMatchingProgress.deleteMany({ user: owner }),
+      NotebookMatchingBatch.deleteMany({ user: owner }),
+      Conversation.deleteMany({ user: owner }),
       Note.deleteMany({ user: owner }),
       Notebook.deleteMany({ user: owner }),
+      EventReminder.deleteMany({ event: { $in: events.map(({ _id }) => _id) } }),
+      UpcomingEvent.deleteMany({ user: owner }),
       ScheduleReminder.deleteMany({ schedule: { $in: schedules.map(({ _id }) => _id) } }),
       Schedule.deleteMany({ user: owner }),
       Notification.deleteMany({ user: owner }),
       Suggestion.deleteMany({ user: owner }),
       Session.deleteMany({ user: owner }),
+      LoginHistory.deleteMany({ userId: owner }),
     ]);
 
     let cleanupWarning;
@@ -554,6 +620,7 @@ async function deleteAccount(req, res) {
 module.exports = {
   completeProfile,
   deleteProfilePicture,
+  exportUserData,
   getProfile,
   searchAddress,
   uploadProfilePicture,

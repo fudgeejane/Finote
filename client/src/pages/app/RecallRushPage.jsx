@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Styling from "../../components/theme/Styling";
 import RecallRushHistory from "../../components/utils/recall-rush/RecallRushHistory";
-import RecallRushNotebookNotes from "../../components/utils/recall-rush/RecallRushNotebookNotes";
 import RecallRushNoteWorkspace from "../../components/utils/recall-rush/RecallRushNoteWorkspace";
-import StudyToolLoadingSkeleton from "../../components/utils/study-tools/StudyToolLoadingSkeleton";
-import { formatEditedDate } from "../../features/focus-session/utils/focusSessionUtils";
+import StudyNotebookPicker from "../../components/utils/shared/StudyNotebookPicker";
+import StudyToolListControls from "../../components/utils/shared/StudyToolListControls";
+import StudyToolLoadingSkeleton from "../../components/utils/shared/StudyToolLoadingSkeleton";
 import {
     buildRecallRushNotebooks,
 } from "../../features/recall-rush/recallRushHelpers";
@@ -95,14 +95,6 @@ export default function RecallRushPage() {
         : 0;
     const missed = responses.filter((response) => !response.isCorrect);
     const notebooks = useMemo(() => buildRecallRushNotebooks(notes), [notes]);
-    const notebookQuery = notebookSearchQuery.trim().toLocaleLowerCase();
-    const filteredNotebooks = useMemo(
-        () =>
-            notebooks.filter((notebook) =>
-                notebook.name.toLocaleLowerCase().includes(notebookQuery),
-            ),
-        [notebooks, notebookQuery],
-    );
     const effectiveNotebookId = selectedNotebookId || note?.notebookId || "";
     const selectedNotebook = notebooks.find((item) => item.id === effectiveNotebookId) || null;
     const selectedNotebookNotes = selectedNotebook
@@ -125,7 +117,7 @@ export default function RecallRushPage() {
 
     return (
         <div className="study-tools-motion mx-auto w-full max-w-7xl space-y-6">
-            <header className={`mb-6 border-b pb-6 ${styles.border}`}>
+            <header className={`border-b pb-6 ${styles.border}`}>
                 <div>
                     <h1 className={styles.pageHeaderText}>Recall Rush</h1>
                     <p className={styles.pageSubheadText}>
@@ -135,7 +127,20 @@ export default function RecallRushPage() {
             </header>
 
             {loading && !selectedNoteId && notes.length === 0 && (
-                <StudyToolLoadingSkeleton styles={styles} tool="Recall Rush" view="notebooks" />
+                <StudyToolLoadingSkeleton
+                    styles={styles}
+                    tool="Recall Rush"
+                    view="notebooks"
+                    notebookControls={(
+                        <StudyToolListControls
+                            styles={styles}
+                            query={notebookSearchQuery}
+                            onQueryChange={setNotebookSearchQuery}
+                            placeholder="Search subjects"
+                            action={<RecallRushHistory attempts={visibleHistory} styles={styles} />}
+                        />
+                    )}
+                />
             )}
             {loadError && !selectedNoteId && (
                 <div className={`rounded-2xl border p-6 ${styles.border} ${styles.secondaryBg}`}>
@@ -183,19 +188,32 @@ export default function RecallRushPage() {
             {!selectedNoteId && (!loading || notes.length > 0) && !loadError && (
                 selectedNotebook ? (
                     <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(320px,0.48fr)_minmax(0,1fr)]">
-                        <aside className={`rounded-xl border p-6  ${styles.border} ${styles.secondaryBg}`}>
-                            <RecallRushNotebookNotes
-                                notebook={selectedNotebook}
+                        <aside className={`rounded-xl border p-6 ${styles.border} ${styles.secondaryBg}`}>
+                            <StudyNotebookPicker
+                                notebooks={notebooks}
+                                selectedNotebook={selectedNotebook}
                                 notes={selectedNotebookNotes}
-                                attempts={visibleHistory}
-                                styles={styles}
-                                onBack={() => setSearchParams({})}
+                                onBack={() => {
+                                    setNotebookSearchQuery("");
+                                    setSearchParams({});
+                                }}
                                 onSelectNote={(savedNote) =>
                                     setSearchParams({
                                         notebookId: selectedNotebook.id,
                                         noteId: savedNote.id,
                                     })
                                 }
+                                headerAction={
+                                    <RecallRushHistory
+                                        attempts={visibleHistory}
+                                        styles={styles}
+                                        compactButton
+                                    />
+                                }
+                                emptyMessage="This subject has no notes yet."
+                                searchQuery={notebookSearchQuery}
+                                onSearchQueryChange={setNotebookSearchQuery}
+                                styles={styles}
                             />
                         </aside>
                         <main
@@ -208,61 +226,20 @@ export default function RecallRushPage() {
                         </main>
                     </div>
                 ) : (
-                    <section aria-label="Notebooks">
-                        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <label className="relative block w-full min-w-0 sm:max-w-sm">
-                                <span className="sr-only">Search notebooks</span>
-                                <Search
-                                    className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${styles.secondaryText}`}
-                                    aria-hidden="true"
-                                />
-                                <input
-                                    type="search"
-                                    value={notebookSearchQuery}
-                                    onChange={(event) => setNotebookSearchQuery(event.target.value)}
-                                    placeholder="Search notebooks"
-                                    className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3 text-sm ${styles.input}`}
-                                />
-                            </label>
-                            <RecallRushHistory attempts={visibleHistory} styles={styles} />
-                        </div>
-                        {filteredNotebooks.length ? (
-                            <ul className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
-                                {filteredNotebooks.map((notebook) => (
-                                    <li key={notebook.id}>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setNotebookSearchQuery("");
-                                                setSearchParams({ notebookId: notebook.id });
-                                            }}
-                                            aria-label={`Choose ${notebook.name} and select a note`}
-                                            className={`group flex min-h-40 w-full flex-col justify-between rounded-xl border p-4 text-left transition ${styles.secondaryBgHover} ${styles.border} ${styles.secondaryBg} ${styles.studyFocusRing}`}
-                                        >
-                                            <span className="flex flex-col items-start gap-3">
-                                                <span className="text-xs">
-                                                    {notebook.noteCount} {notebook.noteCount === 1 ? "note" : "notes"}
-                                                </span>
-                                                <span className="block break-words text-base font-semibold sm:text-lg">
-                                                    {notebook.name}
-                                                </span>
-                                            </span>
-                                            <span className={`mt-5 inline-flex w-full items-center gap-2 text-xs ${styles.secondaryText}`}>
-                                                {formatEditedDate(notebook.lastEditedAt)}
-                                                <ArrowRight className="ml-auto h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-                                            </span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : (
-                            <p className={`rounded-xl border border-dashed p-5 text-sm ${styles.border} ${styles.secondaryText}`}>
-                                {notebookQuery
-                                    ? `No notebooks match “${notebookSearchQuery.trim()}”.`
-                                    : "No notes found. Add a note to a notebook to begin."}
-                            </p>
-                        )}
-                    </section>
+                    <StudyNotebookPicker
+                        notebooks={notebooks}
+                        selectedNotebook={null}
+                        notes={[]}
+                        onSelectNotebook={(notebook) => {
+                            setNotebookSearchQuery("");
+                            setSearchParams({ notebookId: notebook.id });
+                        }}
+                        headerAction={<RecallRushHistory attempts={visibleHistory} styles={styles} />}
+                        emptyMessage="No notes found. Add a note to a subject to begin."
+                        searchQuery={notebookSearchQuery}
+                        onSearchQueryChange={setNotebookSearchQuery}
+                        styles={styles}
+                    />
                 )
             )}
 

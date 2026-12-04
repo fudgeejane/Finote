@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff, X } from "lucide-react";
 import Styling from "../theme/Styling";
 import { authRequest, useAuth } from "../../auth/AuthContext";
-import toast from "react-hot-toast";
+import toast from "../utils/shared/toast.js";
 
 export default function AuthModal({ mode, onClose, onSwitch }) {
   const styles = Styling();
@@ -20,6 +20,8 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
     acceptedTerms: false,
   });
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [resendingCode, setResendingCode] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const codeInputs = useRef([]);
@@ -31,21 +33,25 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
     signin: Boolean(form.email.trim() && form.password),
     signup: Boolean(
       form.email.trim() &&
-        form.password &&
+        isValidSignupPassword(form.password) &&
         form.confirm &&
         form.acceptedTerms,
     ),
     verify: form.code.length === 6,
-    forgot: Boolean(form.email.trim()),
-    reset: Boolean(form.code.length === 6 && form.password),
   }[stage];
 
-  const updateStage = (value) => {
-    setStage(value);
-  };
+  function isValidSignupPassword(password) {
+    return (
+      password.length >= 8 &&
+      password.length <= 72 &&
+      /\p{L}/u.test(password) &&
+      /\p{N}/u.test(password) &&
+      /[^\p{L}\p{N}\s]/u.test(password)
+    );
+  }
 
   useEffect(() => {
-    if (stage === "verify" || stage === "reset") {
+    if (stage === "verify") {
       codeInputs.current[0]?.focus();
     }
   }, [stage]);
@@ -126,24 +132,8 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
         toast.success("Email verified. Please sign in to continue.");
         set("code", "");
         setStage("signin");
-      } else if (stage === "forgot") {
-        const result = await authRequest("/forgot-password", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email }),
-        });
-        toast.success(result.message);
-        setStage("reset");
       } else {
-        const result = await authRequest("/reset-password", {
-          method: "POST",
-          body: JSON.stringify({
-            email: form.email,
-            code: form.code,
-            newPassword: form.password,
-          }),
-        });
-        toast.success(result.message);
-        setStage("signin");
+        throw new Error("Unsupported authentication step.");
       }
     } catch (submitError) {
       showRequestError(submitError);
@@ -156,8 +146,6 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
     signin: "Welcome to Finote",
     signup: "Create your account",
     verify: "Verify your email",
-    forgot: "Reset your password",
-    reset: "Choose a new password",
   }[stage];
 
   return (
@@ -189,9 +177,7 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
         </header>
 
         <form onSubmit={submit} className="space-y-4 px-6 pb-6">
-          {(stage === "signin" ||
-            stage === "signup" ||
-            stage === "forgot") && (
+          {(stage === "signin" || stage === "signup") && (
             <label className="block text-sm font-medium">
               Email
               <input
@@ -206,47 +192,91 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
             </label>
           )}
 
-          {(stage === "signin" || stage === "signup" || stage === "reset") && (
+          {(stage === "signin" || stage === "signup") && (
             <label className="block text-sm font-medium">
-              {stage === "reset" ? "New password" : "Password"}
-              <input
-                required
-                minLength={8}
-                maxLength={72}
-                type="password"
-                autoComplete={
-                  stage === "signin" ? "current-password" : "new-password"
-                }
-                value={form.password}
-                onChange={(e) => set("password", e.target.value)}
-                className={`mt-1 w-full rounded-md border ${styles.input} px-4 py-2`}
-                placeholder="●●●●●●●●"
-              />
+              Password
+              <div className="relative mt-1">
+                <input
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={
+                    stage === "signin" ? "current-password" : "new-password"
+                  }
+                  value={form.password}
+                  onChange={(e) => set("password", e.target.value)}
+                  aria-describedby={stage === "signup" ? "signup-password-hint" : undefined}
+                  aria-invalid={
+                    stage === "signup" &&
+                    form.password.length > 0 &&
+                    !isValidSignupPassword(form.password)
+                  }
+                  className={`w-full rounded-md border ${styles.input} px-4 py-2 pr-12`}
+                  placeholder="●●●●●●●●"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={`${showPassword ? "Hide" : "Show"} password`}
+                  aria-pressed={showPassword}
+                  className={`absolute inset-y-0 right-0 flex items-center px-3 ${styles.secondaryText}`}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {stage === "signup" && (
+                <span
+                  id="signup-password-hint"
+                  className={`mt-1 block text-xs ${
+                    form.password.length > 0 && !isValidSignupPassword(form.password)
+                      ? "text-red-500"
+                      : styles.secondaryText
+                  }`}
+                >
+                  Use at least 8 characters with a mix of letters, numbers, and symbols.
+                </span>
+              )}
             </label>
           )}
 
           {stage === "signup" && (
             <label className="block text-sm font-medium">
               Confirm password
-              <input
-                required
-                minLength={8}
-                maxLength={72}
-                type="password"
-                autoComplete="new-password"
-                value={form.confirm}
-                onChange={(e) => set("confirm", e.target.value)}
-                className={`mt-1 w-full rounded-md border ${styles.input} px-4 py-2`}
-                placeholder="●●●●●●●●"
-              />
+              <div className="relative mt-1">
+                <input
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  type={
+                    showConfirmPassword ? "text" : "password"
+                  }
+                  autoComplete="new-password"
+                  value={form.confirm}
+                  onChange={(e) => set("confirm", e.target.value)}
+                  className={`w-full rounded-md border ${styles.input} px-4 py-2 pr-12`}
+                  placeholder="●●●●●●●●"
+                />
+                {stage === "signup" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((visible) => !visible)}
+                    aria-label={`${showConfirmPassword ? "Hide" : "Show"} confirmation password`}
+                    aria-pressed={showConfirmPassword}
+                    className={`absolute inset-y-0 right-0 flex items-center px-3 ${styles.secondaryText}`}
+                  >
+                    {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                )}
+              </div>
             </label>
           )}
 
-          {(stage === "verify" || stage === "reset") && (
+          {stage === "verify" && (
             <>
               <fieldset className="min-w-0 space-y-2">
                 <legend className="text-sm font-medium">
-                  {stage === "verify" ? "Enter the six-digit code sent to your email" : "Password reset code"}
+                  Enter the six-digit code sent to your email
                 </legend>
                 <div className="grid min-w-0 grid-cols-6 gap-2" role="group" aria-label="Six-digit verification code">
                   {Array.from({ length: 6 }, (_, index) => (
@@ -287,7 +317,7 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
                 <p className={`text-xs leading-relaxed ${styles.secondaryText}`}>
                   {stage === "verify"
                     ? "Check your inbox for the email verification code. If it doesn’t arrive, request a new code. It expires after 15 minutes."
-                    : "Check your inbox for the password reset code. If it doesn’t arrive, request another code. It expires after 15 minutes."}
+                    : "Check your inbox for the verification code. It expires after 15 minutes."}
                 </p>
               </div>
               <button
@@ -299,18 +329,12 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
                   if (cooldownSeconds > 0) return;
                   setResendingCode(true);
                   try {
-                    const path =
-                      stage === "verify"
-                        ? "/resend-verification"
-                        : "/forgot-password";
-                    await authRequest(path, {
+                    await authRequest("/resend-verification", {
                       method: "POST",
                       body: JSON.stringify({ email: form.email }),
                     });
                     toast.success(
-                      stage === "verify"
-                        ? "If your account still needs verification, a new code has been sent."
-                        : "If an account exists for this email, a password reset code has been sent.",
+                      "If your account still needs verification, a new code has been sent.",
                     );
                   } catch (e) {
                     showRequestError(e);
@@ -342,7 +366,12 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
               </label>
               <button
                 type="button"
-                onClick={() => updateStage("forgot")}
+                onClick={() => {
+                  onClose();
+                  navigate("/forgot-password", {
+                    state: { email: form.email },
+                  });
+                }}
                 className={`${styles.blueText} hover:underline`}
               >
                 Forgot password?
@@ -362,23 +391,9 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
                 className="mt-0.5"
               />
               <span>
-                I agree to the{" "}
-                <Link
-                  to="/terms-of-services"
-                  onClick={onClose}
-                  className="underline"
-                >
-                  Terms
-                </Link>{" "}
-                and{" "}
-                <Link
-                  to="/privacy-policy"
-                  onClick={onClose}
-                  className="underline"
-                >
-                  Privacy Policy
-                </Link>
-                .
+                I understand that Finote processes the account and study data I
+                provide to operate the workspace. The current policies are
+                available in Settings after signing in.
               </span>
             </label>
           )}
@@ -396,8 +411,6 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
                   signin: "Sign in",
                   signup: "Create account",
                   verify: "Verify email",
-                  forgot: "Send reset code",
-                  reset: "Reset password",
                 }[stage]}
           </button>
 
@@ -422,17 +435,6 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
               </button>
             )}
 
-            {stage === "forgot" && (
-              <button
-                type="button"
-                onClick={() => updateStage("signin")}
-                className={`${styles.blueText} hover:underline`}
-              >
-                Back to sign in
-              </button>
-            )}
-
-            
           </div>
         </form>
       </section>

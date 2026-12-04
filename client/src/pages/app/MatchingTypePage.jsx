@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import Styling from "../../components/theme/Styling";
 import MatchingConfirmationDialog from "../../components/utils/matching-type/MatchingConfirmationDialog";
 import MatchingTypeHistory from "../../components/utils/matching-type/MatchingTypeHistory";
-import MatchingNotebookNotes from "../../components/utils/matching-type/MatchingNotebookNotes";
 import MatchingNotebookPanel from "../../components/utils/matching-type/MatchingNotebookPanel";
 import MatchingRoundBoard from "../../components/utils/matching-type/MatchingRoundBoard";
-import NotebookNotePicker from "../../components/utils/study-tools/NotebookNotePicker";
-import StudyToolLoadingSkeleton from "../../components/utils/study-tools/StudyToolLoadingSkeleton";
+import StudyNotebookPicker from "../../components/utils/shared/StudyNotebookPicker";
+import StudyToolListControls from "../../components/utils/shared/StudyToolListControls";
+import StudyToolLoadingSkeleton from "../../components/utils/shared/StudyToolLoadingSkeleton";
 import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
 import { sortNotebooksNewestFirst } from "../../features/dashboard/dashboardHelpers";
@@ -28,6 +28,7 @@ export default function MatchingTypePage() {
     const navigate = useNavigate();
     const { apiRequest } = useAuth();
     const [notebooks, setNotebooks] = useState([]);
+    const [notebookSearchQuery, setNotebookSearchQuery] = useState("");
     const [notebook, setNotebook] = useState(null);
     const [notes, setNotes] = useState([]);
     const [history, setHistory] = useState([]);
@@ -52,6 +53,7 @@ export default function MatchingTypePage() {
     const [selectedDefinition, setSelectedDefinition] = useState(null);
     const [wrongPair, setWrongPair] = useState(null);
     const [attempts, setAttempts] = useState(0);
+    const [dismissedAttemptId, setDismissedAttemptId] = useState("");
     const [startedAt, setStartedAt] = useState(0);
     const [now, setNow] = useState(0);
     const [attemptId, setAttemptId] = useState("");
@@ -80,6 +82,7 @@ export default function MatchingTypePage() {
         setSelectedDefinition(null);
         setWrongPair(null);
         setAttempts(0);
+        setDismissedAttemptId("");
         setStartedAt(0);
         setNow(currentTimestamp());
         setAttemptId("");
@@ -207,7 +210,7 @@ export default function MatchingTypePage() {
                     setLoading(false);
                     if (noteId) {
                         const selectedNote = savedNotes.find((note) => note.id === noteId);
-                        if (!selectedNote) throw new Error("The selected note was not found in this notebook.");
+                        if (!selectedNote) throw new Error("The selected note was not found in this subject.");
                         await processNotebookNotes([selectedNote], runId, notebookId);
                     }
                 } else {
@@ -281,6 +284,7 @@ export default function MatchingTypePage() {
         setSelectedDefinition(null);
         setWrongPair(null);
         setAttempts(0);
+        setDismissedAttemptId("");
         setStartedAt(started);
         setNow(started || currentTimestamp());
         setAttemptId(newRound ? createAttemptId() : "");
@@ -437,7 +441,7 @@ export default function MatchingTypePage() {
 
     return (
         <div className={`study-tools-motion mx-auto w-full max-w-7xl space-y-6 ${styles.primaryText}`}>
-            <header className={`mb-6 border-b pb-6 ${styles.border}`}>
+            <header className={`border-b pb-6 ${styles.border}`}>
                 <h1 className={styles.pageHeaderText}>Matching Type</h1>
                 <p className={styles.pageSubheadText}>
                     Choose a notebook and a note. Each round uses only that note.
@@ -449,6 +453,15 @@ export default function MatchingTypePage() {
                     styles={styles}
                     tool="Matching Type"
                     view={notebookId ? (noteId ? "workspace" : "notes") : "notebooks"}
+                    notebookControls={!notebookId ? (
+                        <StudyToolListControls
+                            styles={styles}
+                            query={notebookSearchQuery}
+                            onQueryChange={setNotebookSearchQuery}
+                            placeholder="Search subjects"
+                            action={<MatchingTypeHistory attempts={history} styles={styles} />}
+                        />
+                    ) : null}
                 />
             )}
             {error && (
@@ -462,26 +475,46 @@ export default function MatchingTypePage() {
             )}
 
             {!notebookId && !loading && !error && (
-                <NotebookNotePicker
+                <StudyNotebookPicker
                     notebooks={notebooks}
                     selectedNotebook={null}
                     notes={[]}
-                    onSelectNotebook={(item) => navigate(`/matching-type/${encodeURIComponent(item.id)}`)}
+                    onSelectNotebook={(item) => {
+                        setNotebookSearchQuery("");
+                        navigate(`/matching-type/${encodeURIComponent(item.id)}`);
+                    }}
                     headerAction={<MatchingTypeHistory attempts={history} styles={styles} />}
-                    emptyMessage="You don’t have any notebooks yet. Create a notebook and add notes to begin."
+                    emptyMessage="You don’t have any subjects yet. Create a subject and add notes to begin."
                     styles={styles}
+                    searchQuery={notebookSearchQuery}
+                    onSearchQueryChange={setNotebookSearchQuery}
                 />
             )}
 
             {notebook && !loading && !error && !noteId && (
                 <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(320px,0.48fr)_minmax(0,1fr)]">
                     <aside className={`rounded-xl border p-6 ${styles.border} ${styles.secondaryBg}`}>
-                        <MatchingNotebookNotes
-                            notebook={notebook}
+                        <StudyNotebookPicker
+                            notebooks={notebooks}
+                            selectedNotebook={notebook}
                             notes={notes}
                             attempts={history}
                             onSelectNote={(item) => navigate(`/matching-type/${encodeURIComponent(notebook.id)}/${encodeURIComponent(item.id)}`)}
-                            onBack={() => navigate("/matching-type")}
+                            onBack={() => {
+                                setNotebookSearchQuery("");
+                                navigate("/matching-type");
+                            }}
+                            headerAction={
+                                <MatchingTypeHistory
+                                    attempts={history}
+                                    styles={styles}
+                                    notebookTitle={notebook.name || notebook.title}
+                                    compactButton
+                                />
+                            }
+                            emptyMessage="This subject has no notes yet."
+                            searchQuery={notebookSearchQuery}
+                            onSearchQueryChange={setNotebookSearchQuery}
                             styles={styles}
                         />
                     </aside>
@@ -530,6 +563,10 @@ export default function MatchingTypePage() {
                                 attempts,
                             } : null}
                             activeRound={activeRound}
+                            roundComplete={roundComplete}
+                            completionDismissed={dismissedAttemptId === attemptId}
+                            onViewResults={() => setDismissedAttemptId("")}
+                            onPlayAgain={startRound}
                             onRestart={requestRestart}
                             readyToStart={readyToStart}
                             countdown={countdown}
@@ -542,10 +579,11 @@ export default function MatchingTypePage() {
                         {round && currentSection ? (
                             <MatchingRoundBoard
                                 currentSection={currentSection}
+                                pairs={pairs}
                                 currentSectionComplete={currentSectionComplete}
                                 matchedPairs={matchedPairs}
                                 totalPairs={round.terms.length}
-                                attemptId={attemptId}
+                                completionDismissed={dismissedAttemptId === attemptId}
                                 selectedTerm={selectedTerm}
                                 selectedDefinition={selectedDefinition}
                                 wrongPair={wrongPair}
@@ -556,6 +594,7 @@ export default function MatchingTypePage() {
                                 saveError={saveError}
                                 onSelectTerm={chooseTerm}
                                 onSelectDefinition={chooseDefinition}
+                                onDismissCompletion={() => setDismissedAttemptId(attemptId)}
                                 onRetrySave={retrySave}
                                 onPlayAgain={startRound}
                                 styles={styles}

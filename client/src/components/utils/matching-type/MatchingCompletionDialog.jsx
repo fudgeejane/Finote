@@ -11,6 +11,7 @@ export default function MatchingCompletionDialog({
     savingAttempt,
     saveError,
     onClose,
+    onReviewCards,
     onRetrySave,
     onPlayAgain,
     styles,
@@ -100,7 +101,7 @@ export default function MatchingCompletionDialog({
                     <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <button
                             type="button"
-                            onClick={onClose}
+                            onClick={onReviewCards}
                             className={`text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonFrost}`}
                         >
                             Review Cards

@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleX, LoaderCircle, Play, RotateCcw, Timer } from "lucide-react";
+import { ArrowLeft, Check, CircleX, LoaderCircle, Play, RotateCcw, Timer } from "lucide-react";
 import useDialogFocus from "../dialogs/useDialogFocus";
 import {
     formatRecallTime,
     isRecallRushPassing,
     RECALL_RUSH_PASSING_ACCURACY,
-    statusLabel,
 } from "../../../features/recall-rush/recallRushHelpers";
 import RecallRushHistory from "./RecallRushHistory";
 import RecallRushLives from "./RecallRushLives";
 
-const AUTO_ADVANCE_DELAY_SECONDS = 10;
+const AUTO_ADVANCE_DELAY_SECONDS = 5;
 
 function RecallRushAutoAdvanceNotice({
     isLastQuestion,
@@ -59,7 +58,6 @@ export default function RecallRushNoteWorkspace({
     discardingSession,
     elapsedSeconds,
     gradingAnswer,
-    incorrectCount,
     missed,
     note,
     noteHistory,
@@ -138,7 +136,7 @@ export default function RecallRushNoteWorkspace({
                             {note.title}
                         </h2>
                         <p className={`mt-3 text-sm leading-relaxed ${styles.primaryText}`}>
-                            Questions use this note only. Each question has a 1-minute timer; timeouts count as incorrect.
+                            Questions use this note only. Each question has a 30-second timer; timeouts count as incorrect.
                             You’ll see the correct answer and explanation after each response.
                         </p>
                         {!note.hasContent && (
@@ -146,24 +144,61 @@ export default function RecallRushNoteWorkspace({
                                 Unavailable: this note has no readable content.
                             </p>
                         )}
-                        <dl className={`mt-4 border-t ${styles.border}`}>
-                            <div className="flex items-center justify-between gap-3 py-3">
-                                <dt className={`text-xs ${styles.secondaryText}`}>Lives</dt>
-                                <dd className="text-sm font-semibold">
-                                    {session
-                                        ? <RecallRushLives lives={session.lives} styles={styles} />
-                                        : "10/10"}
-                                </dd>
-                            </div>
-                            <div className={`flex items-center justify-between gap-3 py-3 border-t ${styles.border}`}>
-                                <dt className={`text-xs ${styles.secondaryText}`}>Passing score</dt>
-                                <dd className="text-sm font-semibold">{RECALL_RUSH_PASSING_ACCURACY}%</dd>
-                            </div>
-                            <div className={`flex items-center justify-between gap-3 py-3 border-t ${styles.border}`}>
-                                <dt className={`text-xs ${styles.secondaryText}`}>Time per question</dt>
-                                <dd className="text-sm font-semibold">1 min</dd>
-                            </div>
-                        </dl>
+                        {session?.status ? (
+                            <section
+                                aria-label="Submitted attempt score"
+                                className={`mt-4 pt-4 border-t ${styles.border}`}
+                            >
+                                <div className="flex items-end justify-between gap-3">
+                                    <div>
+                                        <p className={`text-xs ${styles.secondaryText}`}>Your score</p>
+                                        <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
+                                            {correctCount}/{session.questionIndices.length}
+                                        </p>
+                                    </div>
+                                    <p className={`pb-1 text-sm font-semibold tabular-nums ${styles.secondaryText}`}>
+                                        {accuracy}% accuracy
+                                    </p>
+                                </div>
+                                <p className={`mt-2 text-sm font-semibold ${passed ? styles.greenText : styles.redText}`}>
+                                    {passed ? "Passed" : "Not passed"}
+                                    <span className={`ml-1 font-normal ${styles.secondaryText}`}>
+                                        · {RECALL_RUSH_PASSING_ACCURACY}% passing score
+                                    </span>
+                                </p>
+                                <dl className={`mt-4 grid grid-cols-2 gap-3 border-t pt-3 ${styles.border}`}>
+                                    <div>
+                                        <dt className={`text-xs ${styles.secondaryText}`}>Lives remaining</dt>
+                                        <dd className="mt-1 text-sm font-semibold tabular-nums">{session.lives}/10</dd>
+                                    </div>
+                                    <div>
+                                        <dt className={`text-xs ${styles.secondaryText}`}>Time used</dt>
+                                        <dd className="mt-1 text-sm font-semibold tabular-nums">
+                                            {formatRecallTime(session.timeUsedSeconds ?? elapsedSeconds)}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </section>
+                        ) : (
+                            <dl className={`mt-4 border-t ${styles.border}`}>
+                                <div className="flex items-center justify-between gap-3 py-3">
+                                    <dt className={`text-xs ${styles.secondaryText}`}>Lives</dt>
+                                    <dd className="text-sm font-semibold">
+                                        {session
+                                            ? <RecallRushLives lives={session.lives} styles={styles} />
+                                            : "10/10"}
+                                    </dd>
+                                </div>
+                                <div className={`flex items-center justify-between gap-3 border-t py-3 ${styles.border}`}>
+                                    <dt className={`text-xs ${styles.secondaryText}`}>Passing score</dt>
+                                    <dd className="text-sm font-semibold">{RECALL_RUSH_PASSING_ACCURACY}%</dd>
+                                </div>
+                                <div className={`flex items-center justify-between gap-3 border-t py-3 ${styles.border}`}>
+                                    <dt className={`text-xs ${styles.secondaryText}`}>Time per question</dt>
+                                    <dd className="text-sm font-semibold">30 sec</dd>
+                                </div>
+                            </dl>
+                        )}
 
                         {startingAttempt && (
                             <div className={`border-t pt-4 ${styles.border}`} role="status" aria-live="polite">
@@ -346,11 +381,7 @@ export default function RecallRushNoteWorkspace({
                                                         {currentResponse.explanation}
                                                     </p>
                                                 )}
-                                                <div className={`mt-6 pt-4 text-center border-t ${styles.border} text-xs ${styles.secondaryText}`}>
-                                                    {session.currentIndex === session.questionIndices.length - 1
-                                                        ? "Press Enter to finish."
-                                                        : "Press Enter to continue."}
-                                                </div>
+                                               
                                             </div>
                                         ) : remainingSeconds === 0 ? (
                                             <div className={`mt-auto rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}>
@@ -417,17 +448,21 @@ export default function RecallRushNoteWorkspace({
                                 ${styles.border} ${styles.secondaryBg}`}
                             aria-labelledby="recall-results-heading"
                         >
-                           
                             <div className={`flex flex-wrap items-center justify-between gap-2.5 border-b pb-4 ${styles.border}`}>
-                                <h2
-                                    ref={resultsHeadingRef}
-                                    tabIndex={-1}
-                                    id="recall-results-heading"
-                                    className="mt-1 font-sans text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-                                >
-                                    Recall Rush results
-                                </h2>
-                             <button
+                                <div>
+                                    <h2
+                                        ref={resultsHeadingRef}
+                                        tabIndex={-1}
+                                        id="recall-results-heading"
+                                        className="font-sans text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                                    >
+                                        Answer review
+                                    </h2>
+                                    <p className={`mt-1 text-sm ${styles.secondaryText}`}>
+                                        Your responses, correct answers, and explanations.
+                                    </p>
+                                </div>
+                                <button
                                     type="button"
                                     disabled={startingAttempt}
                                     onClick={startFullAttempt}
@@ -445,73 +480,68 @@ export default function RecallRushNoteWorkspace({
                                           : "Play Again"}
                                 </button>
                             </div>
-                            <div className="mt-5">
-                                <p className="font-sans text-4xl font-semibold tracking-tight">
-                                    {correctCount}/{session.questionIndices.length}
-                                </p>
-                                <p className={`mt-1 text-sm ${styles.secondaryText}`}>{accuracy}% accuracy</p>
-                            </div>
-                            <p className={`mt-2 text-sm font-semibold ${passed ? styles.greenText : styles.redText}`}>
-                                {passed ? "Passed" : "Not passed"}
-                                <span className={`ml-2 font-normal ${styles.secondaryText}`}>
-                                    {RECALL_RUSH_PASSING_ACCURACY}% passing score
-                                </span>
-                            </p>
-                            <dl className={`mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 sm:grid-cols-4 ${styles.border}`}>
-                                {[
+                            <div className="mt-5 space-y-3">
+                                {answerReview.map(({ questionIndex, question, response }) => {
+                                    const statusClassName = !response
+                                        ? `${styles.secondaryText} ${styles.grayBg2} ${styles.border}`
+                                        : response.isCorrect
+                                            ? `${styles.greenText} ${styles.greenBg2} ${styles.greenBorder}`
+                                            : `${styles.redText} ${styles.redBg2} ${styles.redBorder}`;
 
-                                    ["Remaining lives", `${session.lives}/10`],
-                                    ["Time used", formatRecallTime(session.timeUsedSeconds ?? elapsedSeconds)],
-                                ].map(([label, value]) => (
-                                    <div key={label}>
-                                        <dt className={`text-xs ${styles.secondaryText}`}>{label}</dt>
-                                        <dd className="mt-1 text-base font-semibold">{value}</dd>
-                                    </div>
-                                ))}
-                            </dl>
-                            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-                               
-                            </div>
-                            <details className="group mt-6">
-                                <summary
-                                    className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2.5 border-y py-3 text-sm font-semibold ${styles.border} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
-                                >
-                                    <span>
-                                        Review all answers
-                                        <span className={`ml-1 font-normal ${styles.secondaryText}`}>
-                                            ({answerReview.length})
-                                        </span>
-                                    </span>
-                                    <ChevronDown className="h-4 w-4 text-xs font-normal group-open:rotate-180" aria-hidden="true" />
-                                </summary>
-                                <dl className={`divide-y ${styles.border}`}>
-                                    {answerReview.map(({ questionIndex, question, response }) => (
-                                        <div
+                                    return (
+                                        <article
                                             key={questionIndex}
-                                            className={`py-4 pl-4  ${response?.isCorrect ? "" : "border-l-2 border-red-400"}`}
+                                            className={`min-w-0 rounded-xl border p-4 ${styles.border} ${styles.grayBg2}`}
                                         >
-                                            <dt className="font-medium">
-                                                <span className={`mr-2 text-xs uppercase ${styles.blueText}`}>
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className={`inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClassName}`}>
+                                                    {response?.isCorrect ? (
+                                                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    ) : response ? (
+                                                        <CircleX className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    ) : null}
+                                                    {response ? (response.isCorrect ? "Correct" : "Incorrect") : "Not reached"}
+                                                </span>
+                                                <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${styles.blueBorder} ${styles.blueText} ${styles.blueBg2}`}>
                                                     {question.type}
                                                 </span>
+                                            </div>
+
+                                            <h3 className={`mt-3 break-words text-sm font-semibold leading-6 ${styles.primaryText}`}>
                                                 {question.prompt}
-                                            </dt>
-                                            <dd className={`mt-1 ${styles.secondaryText}`}>
-                                                Result: {response ? (response.isCorrect ? "Correct" : "Incorrect") : "Not reached"}
-                                            </dd>
-                                            <dd className={`mt-1 ${styles.secondaryText}`}>
-                                                Your answer: {response?.answer || "No answer"}
-                                            </dd>
-                                            <dd className={`mt-1 ${styles.secondaryText}`}>
-                                                Correct answer: {question.answer}
-                                            </dd>
-                                            <dd className={`mt-1 ${styles.secondaryText}`}>
-                                                Explanation: {question.explanation}
-                                            </dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            </details>
+                                            </h3>
+
+                                            <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                                                <div className={`min-w-0 rounded-lg border p-3 ${styles.border} ${styles.secondaryBg}`}>
+                                                    <dt className={`text-xs font-medium ${styles.secondaryText}`}>Your answer</dt>
+                                                    <dd className={`mt-1 break-words text-sm ${
+                                                        response && !response.isCorrect
+                                                            ? styles.redText
+                                                            : response
+                                                                ? styles.primaryText
+                                                                : styles.secondaryText
+                                                    }`}>
+                                                        {response?.answer || "No answer"}
+                                                    </dd>
+                                                </div>
+                                                <div className={`min-w-0 rounded-lg border p-3 ${styles.border} ${styles.secondaryBg}`}>
+                                                    <dt className={`text-xs font-medium ${styles.secondaryText}`}>Correct answer</dt>
+                                                    <dd className={`mt-1 break-words text-sm ${styles.primaryText}`}>
+                                                        {question.answer}
+                                                    </dd>
+                                                </div>
+                                            </dl>
+
+                                            <div className={`mt-3 border-t pt-3 ${styles.border}`}>
+                                                <p className={`text-xs font-medium ${styles.secondaryText}`}>Explanation</p>
+                                                <p className={`mt-1 break-words text-sm leading-6 ${styles.secondaryText}`}>
+                                                    {question.explanation}
+                                                </p>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
                             {saveState === "error" && (
                                 <button
                                     type="button"

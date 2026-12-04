@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { after, afterEach, before, beforeEach, test } = require("node:test");
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/User");
@@ -11,6 +10,11 @@ const Note = require("../models/Note");
 const RecallRushProgress = require("../models/RecallRushProgress");
 const AIStudyTools = require("../services/AIStudyTools");
 const RecallRushRoutes = require("../routes/RecallRushRoutes");
+const {
+  attachTestSession,
+  clearTestSessions,
+  createTestAccessToken,
+} = require("../test-support/authSession");
 
 process.env.JWT_ACCESS_SECRET = "test-only-recall-rush-jwt-secret";
 
@@ -42,20 +46,17 @@ const questions = [
 ];
 
 async function createUser(email) {
-  return User.create({
+  const user = await User.create({
     email,
     passwordHash: "test-password-hash",
     emailVerifiedAt: new Date(),
     tokenVersion: 0,
   });
+  return attachTestSession(user);
 }
 
 function tokenFor(user) {
-  return jwt.sign(
-    { sub: String(user._id), typ: "access", tokenVersion: user.tokenVersion },
-    process.env.JWT_ACCESS_SECRET,
-    { expiresIn: "5m" }
-  );
+  return createTestAccessToken(user);
 }
 
 async function request(path, token, options = {}) {
@@ -90,6 +91,7 @@ beforeEach(async () => {
   AIStudyTools.generateRecallQuestions = originalGenerate;
   AIStudyTools.evaluateRecallAnswer = originalEvaluate;
   await Promise.all([
+    clearTestSessions(),
     RecallRushProgress.deleteMany({}),
     Note.deleteMany({}),
     Notebook.deleteMany({}),

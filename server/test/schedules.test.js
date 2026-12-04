@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { after, before, beforeEach, test } = require("node:test");
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/User");
@@ -14,16 +13,24 @@ const ScheduleRoutes = require("../routes/ScheduleRoutes");
 const UpcomingEventRoutes = require("../routes/UpcomingEventRoutes");
 const { processDueEventReminders, upcomingOccurrences } = require("../services/ScheduleReminderService");
 const { validate: validateEvent } = require("../controllers/UpcomingEventController");
+const {
+  attachTestSession,
+  clearTestSessions,
+  createTestAccessToken,
+} = require("../test-support/authSession");
 
 process.env.JWT_ACCESS_SECRET = "schedule-test-secret";
 let mongo, server, baseUrl, first, second, firstToken, secondToken;
-async function makeUser(email) { return User.create({ email, passwordHash: "test-hash", emailVerifiedAt: new Date(), tokenVersion: 0 }); }
-function token(user) { return jwt.sign({ sub: String(user._id), typ: "access", tokenVersion: 0 }, process.env.JWT_ACCESS_SECRET); }
+async function makeUser(email) {
+  const user = await User.create({ email, passwordHash: "test-hash", emailVerifiedAt: new Date(), tokenVersion: 0 });
+  return attachTestSession(user);
+}
+function token(user) { return createTestAccessToken(user); }
 async function request(path, auth, options = {}) { const response = await fetch(`${baseUrl}${path}`, { ...options, headers: { ...(options.body ? { "content-type": "application/json" } : {}), ...(auth ? { authorization: `Bearer ${auth}` } : {}) } }); return { status: response.status, body: await response.json() }; }
 const entry = (patch = {}) => ({ subject: "Physics", code: "PHY101", instructor: "Dr. Lee", startTime: "14:00", endTime: "15:00", days: ["Mon"], room: "204", building: "Science", reminderEnabled: false, reminder: 60, timezone: "Asia/Manila", ...patch });
 
 before(async () => { mongo = await MongoMemoryServer.create({ instance: { launchTimeout: 30_000 } }); await mongoose.connect(mongo.getUri()); const app = express(); app.use(express.json()); app.use("/api/schedules", ScheduleRoutes); app.use("/api/events", UpcomingEventRoutes); server = app.listen(0, "127.0.0.1"); await once(server, "listening"); baseUrl = `http://127.0.0.1:${server.address().port}`; });
-beforeEach(async () => { await Promise.all([Schedule.deleteMany({}), UpcomingEvent.deleteMany({}), EventReminder.deleteMany({}), Notification.deleteMany({}), User.deleteMany({})]); first = await makeUser("one@example.test"); second = await makeUser("two@example.test"); firstToken = token(first); secondToken = token(second); });
+beforeEach(async () => { await Promise.all([clearTestSessions(), Schedule.deleteMany({}), UpcomingEvent.deleteMany({}), EventReminder.deleteMany({}), Notification.deleteMany({}), User.deleteMany({})]); first = await makeUser("one@example.test"); second = await makeUser("two@example.test"); firstToken = token(first); secondToken = token(second); });
 after(async () => { if (server) await new Promise((resolve) => server.close(resolve)); await mongoose.disconnect(); if (mongo) await mongo.stop(); });
 
 test("schedule CRUD persists, is owner scoped, validates overlap, and deletes", async () => {

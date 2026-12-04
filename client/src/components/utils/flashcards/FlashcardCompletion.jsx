@@ -1,48 +1,38 @@
-import { Check, RotateCcw } from "lucide-react";
-import { Link } from "react-router-dom";
+import { RotateCcw } from "lucide-react";
 
 export default function FlashcardCompletion({
-    gotItCount,
+    pointsEarned,
+    pointsPossible,
     restart,
     reviewCount,
-    reviewMissed,
     reviewOnly,
+    scorePercent,
+    skippedCount,
     styles,
 }) {
     return (
         <div className={`w-full max-w-7xl rounded-3xl border p-6 text-center shadow-sm sm:p-10 ${styles.border} ${styles.secondaryBg}`}>
-            <span className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${styles.greenBg2} ${styles.correctText}`}>
-                <Check className="h-6 w-6" aria-hidden="true" />
-            </span>
+           
             <h2 className="mt-4 font-serif text-2xl font-semibold">
                 {reviewOnly ? "Review round complete" : "Deck round complete"}
             </h2>
-            <p className={`mt-2 text-sm ${styles.secondaryText}`}>
-                {gotItCount} got it · {reviewCount} to review · {reviewOnly ? "Focused missed-card review finished." : "Full-deck round finished."}
+            <div className={`mx-auto mt-5 w-full max-w-sm rounded-2xl`}>
+                <p className="mt-1 text-4xl font-bold tabular-nums">{scorePercent}%</p>
+                <p className={`mt-2 text-sm ${styles.secondaryText}`}>
+                    {pointsEarned} / {pointsPossible} points earned
+                </p>
+            </div>
+            <p className={`mt-4 text-xs ${styles.secondaryText}`}>
+                {pointsEarned} got it · {reviewCount} to review · {skippedCount} skipped 
             </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {reviewCount > 0 && (
-                    <button
-                        type="button"
-                        onClick={reviewMissed}
-                        className={`min-h-11 rounded-lg px-4 text-sm font-medium ${styles.studyPrimaryButton} ${styles.studyFocusRing}`}
-                    >
-                        Review {reviewOnly ? "remaining " : "missed "}cards ({reviewCount})
-                    </button>
-                )}
+            <div className="mt-8 flex flex-wrap justify-center gap-2">
                 <button
                     type="button"
                     onClick={restart}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium ${reviewCount > 0 ? styles.studyGhostButton : styles.studyPrimaryButton} ${styles.studyFocusRing}`}
+                    className={`inline-flex py-2 items-center gap-2 rounded-lg px-4 text-sm font-medium ${reviewCount > 0 ? styles.buttonPrimary : styles.buttonPrimary} `}
                 >
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" /> Restart deck
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" /> Restart
                 </button>
-                <Link
-                    to="/flashcards"
-                    className={`inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium ${styles.studyGhostButton} ${styles.studyFocusRing}`}
-                >
-                    Back to decks
-                </Link>
             </div>
         </div>
     );

@@ -6,6 +6,7 @@ const questionSchema = new mongoose.Schema(
     type: { type: String, required: true, maxlength: 60 },
     prompt: { type: String, required: true, maxlength: 5000 },
     options: { type: [String], default: undefined },
+    answerItems: { type: [String], default: undefined },
     matchingTerms: { type: [String], default: undefined },
     matchingOptions: { type: [String], default: undefined },
     answer: { type: String, required: true, maxlength: 5000 },
@@ -38,7 +39,7 @@ const studyMaterialSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 100 },
     description: { type: String, trim: true, default: "", maxlength: 1000 },
     instructions: { type: String, trim: true, default: "", maxlength: 1000 },
-    difficulty: { type: String, enum: ["Easy", "Medium", "Hard"], default: "Medium" },
+    durationMinutes: { type: Number, min: 1, max: 240, default: undefined },
     questionTypes: { type: [String], default: undefined },
     sourceNotebook: {
       type: mongoose.Schema.Types.ObjectId,

@@ -1,11 +1,13 @@
 const Suggestion = require("../models/Suggestion");
+const { sendFeedbackEmail } = require("../services/EmailService");
 
-const allowedTypes = new Set([
-  "suggestion",
-  "feature-request",
-  "bug-report",
-  "general-feedback",
-]);
+const feedbackTypeLabels = {
+  suggestion: "Suggestion",
+  "feature-request": "Feature request",
+  "bug-report": "Bug report",
+  "general-feedback": "General feedback",
+};
+const allowedTypes = new Set(Object.keys(feedbackTypeLabels));
 const forbiddenControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 function cleanText(value, { singleLine = false } = {}) {
@@ -42,6 +44,16 @@ async function submit(req, res) {
       return res.status(409).json({ error: "This feedback was already submitted recently." });
     }
 
+    const name = [req.user.firstName, req.user.middleName, req.user.lastName]
+      .filter(Boolean)
+      .join(" ") || "Name not provided";
+    await sendFeedbackEmail({
+      name,
+      email: req.user.email,
+      feedbackType: feedbackTypeLabels[type],
+      subject,
+      message,
+    });
     await Suggestion.create({ user: req.user._id, type, subject, message });
     return res.status(201).json({ message: "Feedback submitted. Thank you for helping improve Finote." });
   } catch (error) {

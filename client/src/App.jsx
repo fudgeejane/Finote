@@ -1,29 +1,34 @@
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
 
 // Layouts
 import PublicLayout from "./layout/PublicLayout";
 
 // Public Pages
-import LandingPage from "./pages/public/LandingPage";
-import TermsOfServicesPage from "./pages/public/TermsOfServicesPage";
-import PrivacyPolicyPage from "./pages/public/PrivacyPolicyPage";
-import ContactPage from "./pages/public/ContactPage";
+import LoadingPage from "./components/pages/LoadingPage";
 import PrivateLayout from "./layout/PrivateLayout";
-import DashboardPage from "./pages/app/DashboardPage";
-import NotesPage from "./pages/app/NotesPage";
-import FlashcardsPage from "./pages/app/FlashcardsPage";
-import MockExamsPage from "./pages/app/MockExamsPage";
-import RecallRushPage from "./pages/app/RecallRushPage";
-import MatchingTypePage from "./pages/app/MatchingTypePage";
-import ProgressPage from "./pages/app/ProgressPage";
-import SettingsPage from "./pages/app/SettingsPage";
-import SchedulePage from "./pages/app/SchedulePage";
-import { PublicOnly, RequireUser } from "./auth/RouteGuards";
-import CompleteProfilePage from "./pages/app/CompleteProfilePage";
+import { PublicOnly, RequireAdmin, RequireUser } from "./auth/RouteGuards";
 import StatusPage from "./components/pages/StatusPage";
-import FocusSessionPage from "./pages/app/FocusSessionPage";
-import FinniePage from "./pages/app/FinniePage";
 import { FocusSessionModeProvider } from "./features/focus-session/hooks/useFocusSession";
+
+const LandingPage = lazy(() => import("./pages/public/LandingPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/public/ForgotPasswordPage"));
+const ContactPage = lazy(() => import("./pages/public/ContactPage"));
+const DashboardPage = lazy(() => import("./pages/app/DashboardPage"));
+const NotesPage = lazy(() => import("./pages/app/NotesPage"));
+const FlashcardsPage = lazy(() => import("./pages/app/FlashcardsPage"));
+const FlashcardGenerationPage = lazy(() => import("./components/utils/flashcards/FlashcardGenerationPage"));
+const MockExamsPage = lazy(() => import("./pages/app/MockExamsPage"));
+const MockExamGenerationPage = lazy(() => import("./components/utils/mock-exams/MockExamGenerationPage"));
+const RecallRushPage = lazy(() => import("./pages/app/RecallRushPage"));
+const MatchingTypePage = lazy(() => import("./pages/app/MatchingTypePage"));
+const ProgressPage = lazy(() => import("./pages/app/ProgressPage"));
+const SettingsPage = lazy(() => import("./pages/app/SettingsPage"));
+const SchedulePage = lazy(() => import("./pages/app/SchedulePage"));
+const CompleteProfilePage = lazy(() => import("./pages/app/CompleteProfilePage"));
+const FocusSessionPage = lazy(() => import("./pages/app/FocusSessionPage"));
+const FinniePage = lazy(() => import("./pages/app/FinniePage"));
+const LoginActivityPage = lazy(() => import("./pages/app/LoginActivityPage"));
 
 function LegacyStudyToolsRedirect() {
   const { search, state } = useLocation();
@@ -42,8 +47,7 @@ const router = createBrowserRouter([
         element: <PublicLayout />,
         children: [
           { index: true, element: <LandingPage /> },
-          { path: "terms-of-services", element: <TermsOfServicesPage /> },
-          { path: "privacy-policy", element: <PrivacyPolicyPage /> },
+          { path: "forgot-password", element: <ForgotPasswordPage /> },
           { path: "contact", element: <ContactPage /> },
         ],
       },
@@ -70,14 +74,23 @@ const router = createBrowserRouter([
           { path: "pomodoro", element: <Navigate to="/focus-session" replace /> },
           { path: "finnie", element: <FinniePage /> },
           { path: "ai-chat", element: <Navigate to="/finnie" replace /> },
+          { path: "flashcards/generate", element: <FlashcardGenerationPage /> },
           { path: "flashcards", element: <FlashcardsPage /> },
           { path: "flashcards/:materialId", element: <FlashcardsPage /> },
           { path: "mock-exams", element: <MockExamsPage /> },
+          { path: "mock-exams/generate", element: <MockExamGenerationPage /> },
           { path: "mock-exams/:materialId", element: <MockExamsPage /> },
           { path: "progress", element: <ProgressPage /> },
           { path: "learning-progress", element: <Navigate to="/progress" replace /> },
           { path: "settings", element: <SettingsPage /> },
           { path: "schedule", element: <SchedulePage /> },
+          {
+            path: "admin",
+            element: <RequireAdmin />,
+            children: [
+              { path: "login-activity", element: <LoginActivityPage /> },
+            ],
+          },
         ],
       },
     ],
@@ -86,5 +99,9 @@ const router = createBrowserRouter([
 ]);
 
 export default function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense fallback={<LoadingPage persistent />}>
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 }

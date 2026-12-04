@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, useParams, useSearchParams } from "react-router-dom";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import { useAuth } from "../../auth/AuthContext";
 import { waitForMinimumStudyToolLoading } from "../study-tools/loadingUtils";
+
+const QUESTION_TIME_LIMIT_SECONDS = 30;
+const QUESTION_TIME_LIMIT_MS = QUESTION_TIME_LIMIT_SECONDS * 1000;
 
 function mergeAttemptHistory(attempts, legacyAttempts) {
     return [
@@ -42,15 +45,15 @@ export function useRecallRush() {
     const currentResponse = session?.responses.find((item) => item.questionIndex === questionIndex);
     const elapsedSeconds = session
         ? Math.min(
-            session.questionIndices.length * 60,
+            session.questionIndices.length * QUESTION_TIME_LIMIT_SECONDS,
             (session.timeUsedSeconds || 0) +
                 (currentResponse
                     ? 0
-                    : Math.min(60, Math.max(0, Math.floor((now - session.questionStartedAt) / 1000))))
+                    : Math.min(QUESTION_TIME_LIMIT_SECONDS, Math.max(0, Math.floor((now - session.questionStartedAt) / 1000))))
         )
         : 0;
     const remainingSeconds = session
-        ? Math.max(0, 60 - Math.floor((now - session.questionStartedAt) / 1000))
+        ? Math.max(0, QUESTION_TIME_LIMIT_SECONDS - Math.floor((now - session.questionStartedAt) / 1000))
         : 0;
     const questionTimeExpired = remainingSeconds === 0;
     const correctCount = session?.responses.filter((item) => item.isCorrect).length || 0;
@@ -124,9 +127,9 @@ export function useRecallRush() {
         const currentQuestionAnswered = attemptSession.responses.some((item) => item.questionIndex === currentQuestionIndex);
         const currentQuestionSeconds = attemptSession.status || currentQuestionAnswered
             ? 0
-            : Math.min(60, Math.max(0, Math.floor((Date.now() - attemptSession.questionStartedAt) / 1000)));
+            : Math.min(QUESTION_TIME_LIMIT_SECONDS, Math.max(0, Math.floor((Date.now() - attemptSession.questionStartedAt) / 1000)));
         const timeUsedSeconds = Math.min(
-            attemptSession.questionIndices.length * 60,
+            attemptSession.questionIndices.length * QUESTION_TIME_LIMIT_SECONDS,
             (attemptSession.timeUsedSeconds || 0) + currentQuestionSeconds
         );
         const finalized = { ...attemptSession, status, timeUsedSeconds };
@@ -167,8 +170,8 @@ export function useRecallRush() {
         if (timedOut) timeoutQuestionRef.current = itemIndex;
         setGradingAnswer(true);
         const questionSeconds = timedOut
-            ? 60
-            : Math.min(60, Math.max(0, Math.floor((Date.now() - attemptSession.questionStartedAt) / 1000)));
+            ? QUESTION_TIME_LIMIT_SECONDS
+            : Math.min(QUESTION_TIME_LIMIT_SECONDS, Math.max(0, Math.floor((Date.now() - attemptSession.questionStartedAt) / 1000)));
         try {
             const { answer: gradedAnswer } = await apiRequest(
                 `/recall-rush/notes/${encodeURIComponent(note.id)}/sessions/${encodeURIComponent(attemptSession.sessionId)}/answer`,
@@ -185,7 +188,7 @@ export function useRecallRush() {
                 ...attemptSession,
                 lives: gradedAnswer.isCorrect ? attemptSession.lives : attemptSession.lives - 1,
                 timeUsedSeconds: Math.min(
-                    attemptSession.questionIndices.length * 60,
+                    attemptSession.questionIndices.length * QUESTION_TIME_LIMIT_SECONDS,
                     (attemptSession.timeUsedSeconds || 0) + questionSeconds
                 ),
                 responses: [...attemptSession.responses, response],
@@ -230,7 +233,7 @@ export function useRecallRush() {
             if (
                 !gradingAnswer &&
                 !currentResponse &&
-                currentTime >= session.questionStartedAt + 60_000 &&
+                currentTime >= session.questionStartedAt + QUESTION_TIME_LIMIT_MS &&
                 timeoutQuestionRef.current !== questionIndex
             ) {
                 void recordQuestionAnswer(session, questionIndex, "", true);
@@ -310,7 +313,7 @@ export function useRecallRush() {
     const submitAnswer = (event) => {
         event.preventDefault();
         if (!active || gradingAnswer || submissionInFlightRef.current || currentResponse || !currentQuestion || !answerInput.trim()) return;
-        if (Date.now() >= session.questionStartedAt + 60_000) return;
+        if (Date.now() >= session.questionStartedAt + QUESTION_TIME_LIMIT_MS) return;
         void recordQuestionAnswer(session, questionIndex, answerInput.trim());
     };
 

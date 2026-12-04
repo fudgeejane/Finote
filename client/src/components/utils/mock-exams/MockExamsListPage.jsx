@@ -1,77 +1,59 @@
+import { useState } from "react";
 import { useStudyTools } from "../../../features/study-tools/useStudyTools";
 import { MoreHorizontal, BadgePlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import Styling from "../../theme/Styling";
 import MockExamModal from "./MockExamModal";
+import StudyToolListControls from "../shared/StudyToolListControls";
+import StudyToolLoadingSkeleton from "../shared/StudyToolLoadingSkeleton";
 
 export default function MockExamsListPage({ className = "" }) {
     const styles = Styling();
-    const { canCreate, deleteDialogRef, deleteItem, deleteMaterial, deleting, generateMaterial, initialNoteId, itemMenuRef, menuItemId, modalOpen, notebooks, notes, notesError, notesLoading, setDeleteItem, setMenuItemId, setModalOpen, setSortOrder, skeletonFill, sortOrder, sortedMaterials } = useStudyTools("mock-exams");
-    const materialsGridClass = "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3";
+    const [searchQuery, setSearchQuery] = useState("");
+    const { canCreate, deleteDialogRef, deleteItem, deleteMaterial, deleting, initialNoteId, itemMenuRef, menuItemId, modalOpen, navigate, notebooks, notes, notesError, notesLoading, setDeleteItem, setMenuItemId, setModalOpen, sortedMaterials } = useStudyTools("mock-exams");
+    const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
+    const filteredMaterials = sortedMaterials.filter((item) => {
+        const notebookName = notebooks.find((notebook) => notebook.id === item.sourceNotebookId)?.name || "";
+        return `${item.title} ${notebookName}`.toLocaleLowerCase().includes(normalizedQuery);
+    });
+    const materialsGridClass = "grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3";
     return (
-        <div className={`mx-auto w-full max-w-7xl space-y-4 ${className} ${styles.primaryText}`}>
-            <header className={`border-b pb-4 sm:pb-6 ${styles.border}`}>
-                <h1 className="font-serif text-2xl font-semibold sm:text-3xl md:text-4xl">
+        <div className={`mx-auto w-full max-w-7xl space-y-6 ${className} ${styles.primaryText}`}>
+            <header className={`border-b pb-6 ${styles.border}`}>
+                <h1 className={styles.pageHeaderText}>
                     Mock Exams
                 </h1>
-                <p className={`mt-2 text-sm ${styles.secondaryText}`}>
+                <p className={styles.pageSubheadText}>
                     Create and take mock exams generated from your notes.
                 </p>
             </header>
 
             <section aria-label="Mock exams">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-                        <label className="sr-only" htmlFor="mock-exam-sort">Sort mock exams</label>
-                        <select
-                            id="mock-exam-sort"
-                            value={sortOrder}
-                            onChange={(event) => setSortOrder(event.target.value)}
-                            className={`rounded-lg border px-3 py-1.5 text-sm ${styles.input} ${styles.border}`}
-                        >
-                            <option value="newest">Newest first</option>
-                            <option value="oldest">Oldest</option>
-                            <option value="title">A to Z</option>
-                            <option value="title-desc">Z to A</option>
-                        </select>
+                <StudyToolListControls
+                    styles={styles}
+                    query={searchQuery}
+                    onQueryChange={setSearchQuery}
+                    placeholder="Search exams or subjects"
+                    clearLabel="Clear mock exam search"
+                    action={
                         <button
                             type="button"
                             disabled={!canCreate}
                             onClick={() => setModalOpen(true)}
-                            className={`inline-flex  items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed ${styles.blueBg2} ${styles.blueBg2hover}`}
+                            className={`inline-flex items-center gap-2 text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonPrimary}`}
                         >
                             <BadgePlus className="h-4 w-4" aria-hidden="true" />
                             Create Exam
                         </button>
-                    </div>
-                </div>
+                    }
+                />
 
                 <div
                     id="study-tools-panel"
                     className="mt-4"
                 >
                     {notesLoading ? (
-                        <div
-                            role="status"
-                            aria-label="Loading mock exams"
-                            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
-                        >
-                            <span className="sr-only">Loading mock exams...</span>
-                            {Array.from({ length: 3 }, (_, index) => (
-                                <div
-                                    key={index}
-                                    aria-hidden="true"
-                                    className={`min-h-[150px] rounded-xl border p-4 ${styles.border} ${styles.secondaryBg}`}
-                                >
-                                    <div className="animate-pulse">
-                                        <div className={`h-3 w-24 rounded ${skeletonFill}`} />
-                                        <div className={`mt-3 h-4 w-3/4 rounded ${skeletonFill}`} />
-                                        <div className={`mt-2 h-3 w-1/2 rounded ${skeletonFill}`} />
-                                        <div className={`mt-7 h-6 w-20 rounded-full ${skeletonFill}`} />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                        <StudyToolLoadingSkeleton styles={styles} tool="Mock Exams" view="materials" />
                     ) : notesError ? (
                         <div
                             role="alert"
@@ -79,16 +61,16 @@ export default function MockExamsListPage({ className = "" }) {
                         >
                             {notesError}
                         </div>
-                    ) : sortedMaterials.length ? (
+                    ) : filteredMaterials.length ? (
                         <div className={materialsGridClass}>
-                            {sortedMaterials.map((item) => {
+                            {filteredMaterials.map((item) => {
                                 const notebook = notebooks.find((entry) => entry.id === item.sourceNotebookId);
                                 const count = `${item.questions.length} questions`;
                                 return (
                                     <Link
                                         key={item.id}
                                         to={`/mock-exams/${encodeURIComponent(item.id)}`}
-                                        className={`relative flex min-h-[150px] flex-col justify-between gap-5 rounded-xl border p-4 shadow-sm transition-shadow hover:shadow-md ${styles.border} ${styles.secondaryBg}`}
+                                        className={`relative flex min-h-[150px] flex-col justify-between gap-5 rounded-xl border p-4 shadow-sm transition-shadow hover:shadow-md ${styles.border} ${styles.secondaryBg} ${styles.secondaryBgHover}`}
                                     >
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0 flex-1">
@@ -101,7 +83,7 @@ export default function MockExamsListPage({ className = "" }) {
                                                 </h2>
 
                                                 <p className={`mt-2 truncate text-[10px] font-semibold uppercase tracking-wide ${styles.studyMutedText}`}>
-                                                    Source notebook
+                                                    Source subject
                                                 </p>
                                                 <p className={`mt-0.5 min-w-0 truncate text-sm font-medium ${styles.secondaryText}`}>
                                                     {notebook?.name || "Source unavailable"}
@@ -173,7 +155,21 @@ export default function MockExamsListPage({ className = "" }) {
                                 );
                             })}
                         </div>
-                    ) : notesLoading ? null : (
+                    ) : normalizedQuery ? (
+                        <div className={`flex min-h-[220px] w-full items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center ${styles.border} ${styles.secondaryBg}`}>
+                            <div>
+                                <h2 className="text-base font-semibold sm:text-lg">No matching mock exams</h2>
+                                <p className={`mt-2 text-sm ${styles.secondaryText}`}>Try another exam or subject name.</p>
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery("")}
+                                    className={`mt-4 min-h-10 rounded-lg px-4 text-sm font-medium ${styles.studyGhostButton} ${styles.studyFocusRing}`}
+                                >
+                                    Clear search
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
                         <div className={`flex min-h-[250px] w-full items-center justify-center text-center gap-3 rounded-xl border border-dashed px-4 py-3 ${styles.border} ${styles.secondaryBg}`}>
                             <div className="min-w-0">
                                 <h2 className="text-base sm:text-lg  font-semibold">
@@ -182,16 +178,16 @@ export default function MockExamsListPage({ className = "" }) {
                                 <p className={`mt-2 max-w-md text-sm ${styles.secondaryText}`}>
                                     {canCreate
                                         ? "Create your first exam from one of your notes."
-                                        : <>Create a note in one of your notebooks before generating mock exams. <Link to="/dashboard" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to notebooks</Link></>}
+                                        : <>Create a note in one of your subjects before generating mock exams. <Link to="/dashboard" className={`${styles.blueText} ${styles.studyFocusRing}`}>Go to subjects</Link></>}
                                 </p>
                                 {canCreate && (
                                     <button
                                         type="button"
                                         onClick={() => setModalOpen(true)}
-                                        className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium ${styles.studyPrimaryButton} ${styles.studyFocusRing}`}
+                                        className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold ${styles.buttonPrimary}`}
                                     >
                                         <BadgePlus className="h-4 w-4" aria-hidden="true" />
-                                        Create your first exam
+                                        Create Exam
                                     </button>
                                 )}
                             </div>
@@ -206,7 +202,7 @@ export default function MockExamsListPage({ className = "" }) {
                     notebooks={notebooks}
                     initialNoteId={initialNoteId}
                     onClose={() => setModalOpen(false)}
-                    onGenerate={(configuration) => generateMaterial(configuration, "mock-exams")}
+                    onGenerate={(configuration) => navigate("/mock-exams/generate", { state: { configuration } })}
                 />
             )}
 
@@ -225,20 +221,20 @@ export default function MockExamsListPage({ className = "" }) {
                         aria-modal="true"
                         aria-labelledby="delete-material-title"
                         aria-describedby="delete-material-description"
-                        className={`w-full max-w-sm rounded-xl border p-5 ${styles.border} ${styles.secondaryBg} ${styles.shadow}`}
+                        className={`w-full max-w-md rounded-xl border p-6 ${styles.modalBg}`}
                     >
-                        <h2 id="delete-material-title" className={`font-semibold ${styles.primaryText}`}>
+                        <h2 id="delete-material-title" className={styles.modalHeaderText}>
                             Delete this mock exam?
                         </h2>
-                        <p id="delete-material-description" className={`mt-2 text-sm ${styles.secondaryText}`}>
+                        <p id="delete-material-description" className={styles.modalSubheadText}>
                             "{deleteItem.title}" will be permanently deleted. This action cannot be undone.
                         </p>
-                        <div className="mt-5 flex justify-end gap-2">
+                        <div className="mt-8 flex justify-end gap-2">
                             <button
                                 type="button"
                                 disabled={deleting}
                                 onClick={() => setDeleteItem(null)}
-                                className={`min-h-10 rounded-lg px-4 py-2 text-sm ${styles.buttonGray} ${styles.studyFocusRing}`}
+                                className={`text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonFrost}`}
                             >
                                 Cancel
                             </button>
@@ -246,7 +242,7 @@ export default function MockExamsListPage({ className = "" }) {
                                 type="button"
                                 disabled={deleting}
                                 onClick={deleteMaterial}
-                                className={`min-h-10 rounded-lg px-4 py-2 text-sm ${styles.buttonRed} ${styles.studyFocusRing}`}
+                                className={`text-sm font-semibold rounded-lg px-4 py-2 ${styles.buttonDanger}`}
                             >
                                 {deleting ? "Deleting..." : "Delete"}
                             </button>

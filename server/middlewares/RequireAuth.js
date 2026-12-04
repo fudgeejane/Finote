@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const Session = require("../models/Session");
 
 async function requireAuth(req, res, next) {
   const authorization = req.get("authorization") || "";
@@ -17,22 +18,50 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ error: "Invalid or expired access token." });
   }
 
-  if (payload.typ !== "access" || !payload.sub) {
+  if (
+    payload.typ !== "access" ||
+    !payload.sub ||
+    typeof payload.sid !== "string"
+  ) {
     return res.status(401).json({ error: "Invalid access token." });
   }
 
   try {
-    const user = await User.findById(payload.sub);
+    const now = new Date();
+    const [user, session] = await Promise.all([
+      User.findById(payload.sub),
+      Session.findOne({
+        user: payload.sub,
+        sessionId: payload.sid,
+        revokedAt: null,
+        $or: [
+          { sessionExpiresAt: { $gt: now } },
+          { sessionExpiresAt: null, expiresAt: { $gt: now } },
+        ],
+      }),
+    ]);
 
     if (
       !user ||
       !user.emailVerifiedAt ||
-      user.tokenVersion !== payload.tokenVersion
+      user.tokenVersion !== payload.tokenVersion ||
+      !session
     ) {
       return res.status(401).json({ error: "Session is no longer valid." });
     }
 
+    if (
+      !session.lastUsedAt ||
+      session.lastUsedAt.getTime() <= now.getTime() - 60_000
+    ) {
+      await Session.updateOne(
+        { _id: session._id, revokedAt: null },
+        { $max: { lastUsedAt: now } }
+      );
+    }
+
     req.user = user;
+    req.sessionId = session.sessionId;
     next();
   } catch (error) {
     console.error("Authentication check failed:", error.message);

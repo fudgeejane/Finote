@@ -2,9 +2,7 @@ import { Link } from "react-router-dom";
 import Styling from "../theme/Styling";
 
 const relatedPages = [
-    { label: "Terms of Service", to: "/terms-of-services" },
     { label: "Contact Us", to: "/contact" },
-    { label: "Privacy Policy", to: "/privacy-policy" },
 ];
 
 export default function InfoPage({ icon: Icon, title, description, notice, children }) {

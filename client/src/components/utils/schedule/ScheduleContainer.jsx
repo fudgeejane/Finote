@@ -73,7 +73,7 @@ export default function ScheduleContainer({
   };
 
   return (
-    <section className={`${className} overflow-hidden rounded-lg border shadow-sm ${styles.border} ${styles.secondaryBg}`} aria-labelledby="weekly-schedule-title">
+    <section className={`${className} overflow-hidden rounded-xl border shadow-sm ${styles.border} ${styles.secondaryBg}`} aria-labelledby="weekly-schedule-title">
       <header className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3  ${styles.border}`}>
         <div>
           <h2 id="weekly-schedule-title" className="text-lg font-semibold">Weekly Schedule</h2>

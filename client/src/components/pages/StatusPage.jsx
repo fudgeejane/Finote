@@ -1,12 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import {
-  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   Home,
-  LockKeyhole,
-  Search,
-  ServerCrash,
 } from "lucide-react";
 import Styling from "../theme/Styling";
 
@@ -40,16 +35,11 @@ const states = {
   },
 };
 
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-sky-500 focus-visible:ring-offset-transparent";
-
 export default function StatusPage({ type = "error", code, title, description, action, onAction }) {
   const styles = Styling();
   const navigate = useNavigate();
 
   const state = states[type] || states.error;
-  const { icon: Icon, tone } = state;
-
   const isUnauthorized = type === "unauthorized";
   const showBack = !onAction && (type === "forbidden" || type === "notFound" || type === "error");
 

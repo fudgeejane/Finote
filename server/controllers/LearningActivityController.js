@@ -10,6 +10,10 @@ const { validZone } = require("../utils/recordLearningActivity");
 const { recordLearningActivity } = require("../utils/recordLearningActivity");
 const { localDateTimeToUtc } = require("../utils/ZonedDateTime");
 const { completeChat } = require("../services/GroqClient");
+const { gradeAutoGradableQuestions } = require("../utils/mockExamScoring");
+
+const MAX_INSIGHT_COMPLETION_TOKENS = 8192;
+const INSIGHT_COMPLETION_TOKENS_PER_NOTEBOOK = 1200;
 
 const dayKey = (date, zone) => {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" })
@@ -56,15 +60,19 @@ async function record(_req, res) {
 
 async function recordFocusSession(req, res) {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
-  const allowed = ["noteId", "notebookId", "sessionId", "durationMinutes", "timezone"];
+  const allowed = ["noteId", "notebookId", "sessionId", "durationMinutes", "durationSeconds", "timezone"];
   const hasNote = mongoose.isValidObjectId(body.noteId);
   const hasNotebook = mongoose.isValidObjectId(body.notebookId);
+  const hasDurationSeconds = body.durationSeconds !== undefined;
+  const hasDurationMinutes = body.durationMinutes !== undefined;
   if (Object.keys(body).some((key) => !allowed.includes(key)) ||
       (hasNote === hasNotebook) ||
       (body.noteId !== undefined && !hasNote) ||
       (body.notebookId !== undefined && !hasNotebook) ||
       typeof body.sessionId !== "string" || !/^[\w-]{1,100}$/.test(body.sessionId) ||
-      !Number.isInteger(body.durationMinutes) || body.durationMinutes < 1 || body.durationMinutes > 120 ||
+      hasDurationSeconds === hasDurationMinutes ||
+      (hasDurationSeconds && (!Number.isInteger(body.durationSeconds) || body.durationSeconds < 1 || body.durationSeconds > 86400)) ||
+      (hasDurationMinutes && (!Number.isInteger(body.durationMinutes) || body.durationMinutes < 1 || body.durationMinutes > 720)) ||
       !validZone(body.timezone)) {
     return res.status(400).json({ error: "Completed focus session is invalid." });
   }
@@ -87,10 +95,13 @@ async function recordFocusSession(req, res) {
     notebookId: notebook._id,
     title,
     session: body.sessionId,
-    durationMinutes: body.durationMinutes,
+    ...(hasDurationSeconds ? { durationSeconds: body.durationSeconds } : { durationMinutes: body.durationMinutes }),
     timezone: body.timezone,
   });
-  return res.status(201).json({ session: { completedAt: event.occurredAt, durationMinutes: event.durationMinutes, title: event.title, reference: String(referenceId) } });
+  const duration = Number.isInteger(event.durationSeconds)
+    ? { durationSeconds: event.durationSeconds }
+    : { durationMinutes: event.durationMinutes };
+  return res.status(201).json({ session: { completedAt: event.occurredAt, ...duration, title: event.title, reference: String(referenceId) } });
 }
 
 async function buildSummary(userId, zone, now = new Date(), includeActivityItems = false) {
@@ -110,6 +121,24 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
   const noteById = new Map(notes.map((item) => [String(item._id), item]));
   const notebookById = new Map(notebooks.map((item) => [String(item._id), item]));
   const idOf = (value) => value ? String(value._id || value) : null;
+  const storedExamAttempts = new Map(progressRecords.flatMap((record) =>
+    (record.attempts || []).filter((item) => item.submissionId).map((item) => [
+      `${String(record.material)}:${item.submissionId}`,
+      item,
+    ])
+  ));
+  const savedExamCounts = (materialId, attempt) => {
+    if (!attempt) return null;
+    if (Number.isFinite(attempt.correctCount) && Number.isFinite(attempt.questionCount) && attempt.questionCount > 0) {
+      return { correctCount: attempt.correctCount, questionCount: attempt.questionCount };
+    }
+    const material = materialById.get(String(materialId));
+    const result = gradeAutoGradableQuestions(material?.questions, attempt.answers);
+    if (!result.questionCount || !result.gradableQuestions.every((question) =>
+      Object.prototype.hasOwnProperty.call(attempt.answers || {}, question.id || question.prompt)
+    )) return null;
+    return { correctCount: result.correctCount, questionCount: result.questionCount };
+  };
   const materialNotebookId = (materialId) => idOf(materialById.get(String(materialId))?.sourceNotebook);
   const noteNotebookId = (noteId) => idOf(noteById.get(String(noteId))?.notebook);
   const verifiedNoteId = (noteId, notebookId) => {
@@ -118,6 +147,11 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
   };
   const validDate = (value) => value && Number.isFinite(new Date(value).getTime());
   const clampPercentage = (value) => Math.min(100, Math.max(0, Math.round(value)));
+  const flashcardScore = (pointsEarned, pointsPossible) => ({
+    pointsEarned,
+    pointsPossible,
+    score: pointsPossible ? clampPercentage((pointsEarned / pointsPossible) * 100) : null,
+  });
   const savedFlashcards = [
     ...events.filter((item) => item.type === "flashcards-completed").map((item) => ({
       id: item.session || item.eventId,
@@ -128,6 +162,8 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
       cardsReviewed: Number(item.cardsReviewed) || 0,
       gotIt: Number(item.gotIt) || 0,
       reviewAgain: Number(item.reviewAgain) || 0,
+      ...flashcardScore(Number(item.gotIt) || 0, Number(item.cardsReviewed) || 0),
+      skipped: Math.max(0, (Number(item.cardsReviewed) || 0) - (Number(item.gotIt) || 0) - (Number(item.reviewAgain) || 0)),
       cardResults: Array.isArray(item.cardResults) ? item.cardResults : null,
     })),
     ...progressRecords.flatMap((record) => (record.flashcardSessions || []).map((item) => ({
@@ -139,31 +175,47 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
       cardsReviewed: Number(item.cardsReviewed) || 0,
       gotIt: Number(item.gotIt) || 0,
       reviewAgain: Number(item.reviewAgain) || 0,
+      ...flashcardScore(Number(item.gotIt) || 0, Number(item.cardsReviewed) || 0),
+      skipped: Math.max(0, (Number(item.cardsReviewed) || 0) - (Number(item.gotIt) || 0) - (Number(item.reviewAgain) || 0)),
       cardResults: Array.isArray(item.cardResults) ? item.cardResults : null,
     }))),
   ].filter((item) => item.id && validDate(item.completedAt) && item.cardsReviewed > 0);
   const flashcards = uniqueBy(savedFlashcards, (item) => `${item.materialId}:${item.id}`);
   const savedExams = [
-    ...events.filter((item) => item.type === "mock-exam-submitted").map((item) => ({
-      id: String(item.eventId || "").split(":").at(-1),
-      materialId: String(item.reference),
-      notebookId: idOf(item.notebookId) || materialNotebookId(item.reference),
-      title: item.title || materialById.get(String(item.reference))?.title || "Deleted mock exam",
-      completedAt: item.occurredAt,
-      score: Number.isFinite(item.score) ? clampPercentage(item.score) : null,
-      correctCount: Number.isFinite(item.correctCount) ? item.correctCount : null,
-      questionCount: Number.isFinite(item.questionCount) ? item.questionCount : null,
+    ...events.filter((item) => item.type === "mock-exam-submitted").map((item) => {
+      const materialId = String(item.reference);
+      const id = String(item.eventId || "").split(":").at(-1);
+      const storedCounts = savedExamCounts(
+        materialId,
+        storedExamAttempts.get(`${materialId}:${id}`)
+      );
+      const hasEventCounts = Number.isFinite(item.correctCount) &&
+        Number.isFinite(item.questionCount) && item.questionCount > 0;
+      return {
+        id,
+        materialId,
+        notebookId: idOf(item.notebookId) || materialNotebookId(item.reference),
+        title: item.title || materialById.get(materialId)?.title || "Deleted mock exam",
+        completedAt: item.occurredAt,
+        score: Number.isFinite(item.score) ? clampPercentage(item.score) : null,
+        correctCount: hasEventCounts ? item.correctCount : storedCounts?.correctCount ?? null,
+        questionCount: hasEventCounts ? item.questionCount : storedCounts?.questionCount ?? (Number.isFinite(item.questionCount) ? item.questionCount : null),
+      };
+    }),
+    ...progressRecords.flatMap((record) => (record.attempts || []).map((item) => {
+      const materialId = String(record.material);
+      const storedCounts = savedExamCounts(materialId, item);
+      return {
+        id: item.submissionId,
+        materialId,
+        notebookId: idOf(item.notebookId) || materialNotebookId(record.material),
+        title: materialById.get(materialId)?.title || "Deleted mock exam",
+        completedAt: item.completedAt,
+        score: Number.isFinite(item.score) ? clampPercentage(item.score) : null,
+        correctCount: storedCounts?.correctCount ?? (Number.isFinite(item.correctCount) ? item.correctCount : null),
+        questionCount: storedCounts?.questionCount ?? (Number.isFinite(item.questionCount) ? item.questionCount : null),
+      };
     })),
-    ...progressRecords.flatMap((record) => (record.attempts || []).map((item) => ({
-      id: item.submissionId,
-      materialId: String(record.material),
-      notebookId: idOf(item.notebookId) || materialNotebookId(record.material),
-      title: materialById.get(String(record.material))?.title || "Deleted mock exam",
-      completedAt: item.completedAt,
-      score: Number.isFinite(item.score) ? clampPercentage(item.score) : null,
-      correctCount: Number.isFinite(item.correctCount) ? item.correctCount : null,
-      questionCount: Number.isFinite(item.questionCount) ? item.questionCount : null,
-    }))),
   ].filter((item) => item.id && validDate(item.completedAt));
   const exams = uniqueBy(savedExams, (item) => `${item.materialId}:${item.id}`);
   const savedRecallAttempts = [
@@ -260,6 +312,7 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
   const examScore = averageRoundMetric(scoredExams, "score");
   const recallAccuracy = averageRoundMetric(recallAttempts, "accuracy");
   const matchingAccuracy = averageRoundMetric(matchingAttempts, "accuracy");
+  const flashcardRate = metric(gotIt, cardsReviewed);
   const tools = {
     flashcards: {
       status: toolStatus(eligible.flashcards, flashcards.length),
@@ -267,8 +320,11 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
       sessions: flashcards.length,
       cardsReviewed,
       gotIt,
+      pointsEarned: gotIt,
+      pointsPossible: cardsReviewed,
       reviewAgain: flashcards.reduce((sum, item) => sum + item.reviewAgain, 0),
-      gotItRate: metric(gotIt, cardsReviewed),
+      score: flashcardRate,
+      gotItRate: flashcardRate,
       recent: flashcards.slice().sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)).slice(0, 10),
     },
     mockExams: {
@@ -306,7 +362,7 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
       toolId: "flashcards",
       notebookId: item.notebookId,
       completedAt: item.completedAt,
-      score: item.cardsReviewed ? (item.gotIt / item.cardsReviewed) * 100 : null,
+      score: item.score,
     })),
     ...scoredExams.map((item) => ({ toolId: "mockExams", notebookId: item.notebookId, completedAt: item.completedAt, score: item.score })),
     ...recallAttempts.map((item) => ({ toolId: "recallRush", notebookId: item.notebookId, completedAt: item.completedAt, score: item.accuracy })),
@@ -372,15 +428,22 @@ async function buildSummary(userId, zone, now = new Date(), includeActivityItems
       notebookName: notebookById.get(item.notebookId)?.name || null,
       title: item.title,
       occurredAt: item.completedAt,
-      detail: `${item.cardsReviewed} cards · ${item.gotIt} got it · ${item.reviewAgain} review again`,
-      result: { cardsReviewed: item.cardsReviewed, gotIt: item.gotIt, reviewAgain: item.reviewAgain },
+      detail: `${item.pointsEarned}/${item.pointsPossible} points · ${item.score}% · ${item.reviewAgain} review again · ${item.skipped} skipped`,
+      result: {
+        cardsReviewed: item.cardsReviewed,
+        gotIt: item.gotIt,
+        reviewAgain: item.reviewAgain,
+        pointsEarned: item.pointsEarned,
+        pointsPossible: item.pointsPossible,
+        skipped: item.skipped,
+      },
       ...(includeActivityItems ? { status: "completed" } : {}),
       ...(includeActivityItems ? {
         details: { cardResults: item.cardResults },
         detailAvailable: Array.isArray(item.cardResults),
       } : {}),
       href: materialById.has(item.materialId) ? `/flashcards/${encodeURIComponent(item.materialId)}` : null,
-      performance: item.cardsReviewed ? clampPercentage((item.gotIt / item.cardsReviewed) * 100) : null,
+      performance: item.score,
     })),
     ...exams.map((item) => ({
       id: `mock-exams:${item.materialId}:${item.id}`,
@@ -602,7 +665,12 @@ function attemptIsFailed(item) {
 }
 
 function getAttemptCounts(item) {
-  if (item.type === "flashcards") return { correct: item.result.gotIt, total: item.result.cardsReviewed };
+  if (item.type === "flashcards") {
+    return {
+      correct: Number.isFinite(item.result.pointsEarned) ? item.result.pointsEarned : item.result.gotIt,
+      total: Number.isFinite(item.result.pointsPossible) ? item.result.pointsPossible : item.result.cardsReviewed,
+    };
+  }
   if (item.type === "mockExams") return { correct: item.result.correctCount, total: item.result.questionCount };
   if (item.type === "recallRush") return { correct: item.result.correct, total: item.result.answered };
   if (item.type === "matchingType") return { correct: item.result.correctMatches, total: item.result.guesses };
@@ -615,6 +683,9 @@ function getHistoryResult(item) {
       cardsReviewed: item.result.cardsReviewed,
       gotIt: item.result.gotIt,
       reviewAgain: item.result.reviewAgain,
+      pointsEarned: item.result.pointsEarned ?? item.result.gotIt,
+      pointsPossible: item.result.pointsPossible ?? item.result.cardsReviewed,
+      skipped: item.result.skipped ?? Math.max(0, item.result.cardsReviewed - item.result.gotIt - item.result.reviewAgain),
     };
   }
   if (item.type === "mockExams") {
@@ -646,6 +717,7 @@ function buildProgressToolMetrics(items, includeFailedRuns) {
     const attempts = items.filter((item) => item.type === toolId);
     const scoredAttempts = attempts.filter((item) => includeFailedRuns || !attemptIsFailed(item));
     const counts = scoredAttempts.reduce((total, item) => {
+      if (toolId === "mockExams" && !Number.isFinite(item.performance)) return total;
       const attemptCounts = getAttemptCounts(item);
       if (!attemptCounts || !Number.isFinite(attemptCounts.correct) || !Number.isFinite(attemptCounts.total) ||
           attemptCounts.correct < 0 || attemptCounts.total < 0) return total;
@@ -668,7 +740,10 @@ function buildProgressToolMetrics(items, includeFailedRuns) {
         failed,
         cardsReviewed: counts.total,
         gotIt: counts.correct,
+        pointsEarned: counts.correct,
+        pointsPossible: counts.total,
         reviewAgain: scoredAttempts.reduce((total, item) => total + (item.result.reviewAgain || 0), 0),
+        score: rate,
         correct: counts.correct,
         total: counts.total,
         gotItRate: rate,
@@ -816,12 +891,16 @@ async function progress(req, res) {
     previousDate = date;
   }
   const { streak } = calculateStreak(subjectItems.map((item) => ({ occurredAt: item.occurredAt })), zone, now);
-  const insights = completedCount >= 3
-    ? { available: true, completedActivities: completedCount, basedOn: `Based on ${completedCount} completed activities` }
-    : { available: false, completedActivities: completedCount, basedOn: null };
+  const insightActivities = subjectItems.length;
+  const allToolsTried = Object.keys(progressTools).every((toolId) =>
+    subjectItems.some((item) => item.type === toolId));
+  const insights = allToolsTried
+    ? { available: true, completedActivities: insightActivities, basedOn: `Based on ${insightActivities} completed activities` }
+    : { available: false, completedActivities: insightActivities, basedOn: null };
 
   const heatmapCounts = new Map();
-  subjectItems.forEach((item) => {
+  subjectHistory.forEach((item) => {
+    if (!includeFailedRuns && (item.status === "abandoned" || attemptIsFailed(item))) return;
     const date = dayKey(new Date(item.occurredAt), zone);
     if (!date.startsWith(`${year}-`)) return;
     if (!heatmapCounts.has(date)) {
@@ -876,12 +955,8 @@ async function progress(req, res) {
       ])),
     }));
 
-  const selectedHistory = subjectHistory.filter((item) => {
-    if (tool !== "all" && item.type !== tool) return false;
-    if (!rangeStart) return true;
-    const date = dayKey(new Date(item.occurredAt), zone);
-    return date >= rangeStart && date <= today;
-  })
+  const selectedHistory = subjectHistory.filter((item) =>
+    tool === "all" || item.type === tool)
     .sort((first, second) => new Date(second.occurredAt) - new Date(first.occurredAt) || second.id.localeCompare(first.id));
   const afterCursor = cursor
     ? selectedHistory.filter((item) => {
@@ -910,10 +985,32 @@ async function progress(req, res) {
   const nextCursor = hasMore && pageItems.length ? encodeHistoryCursor(pageItems[pageItems.length - 1]) : null;
 
   const { tools: toolMetrics, overallAccuracy } = buildProgressToolMetrics(rangeItems, includeFailedRuns);
+  const { tools: allTimeToolMetrics } = buildProgressToolMetrics(subjectItems, includeFailedRuns);
+  const allTimeToolHistoryCounts = Object.fromEntries(
+    Object.keys(progressTools).map((toolId) => [
+      toolId,
+      subjectItems.filter((item) => item.type === toolId).length,
+    ]),
+  );
   const notebookProgress = summaryData.notebooks.map((notebook) => {
     const items = rangeItems.filter((item) => item.notebookId === notebook.notebookId);
     const { tools, overallAccuracy: overall } = buildProgressToolMetrics(items, includeFailedRuns);
+    const allTimeItems = subjectItems.filter((item) => item.notebookId === notebook.notebookId);
+    const { tools: allTimeTools } = buildProgressToolMetrics(allTimeItems, includeFailedRuns);
+    const allTimeToolHistoryCounts = Object.fromEntries(
+      Object.keys(progressTools).map((toolId) => [
+        toolId,
+        allTimeItems.filter((item) => item.type === toolId).length,
+      ]),
+    );
     const toolScores = Object.entries(tools).filter(([, metric]) => Number.isFinite(metric.accuracy))
+      .map(([toolId, metric]) => ({
+        toolId,
+        tool: progressTools[toolId].label,
+        score: metric.accuracy,
+        sessionCount: metric.sessions ?? metric.attempts ?? metric.total,
+      }));
+    const allTimeToolScores = Object.entries(allTimeTools).filter(([, metric]) => Number.isFinite(metric.accuracy))
       .map(([toolId, metric]) => ({
         toolId,
         tool: progressTools[toolId].label,
@@ -929,6 +1026,9 @@ async function progress(req, res) {
       progressPercentage: overall.value,
       scoredSessionCount,
       completedCount: items.length,
+      allTimeCompletedCount: allTimeItems.length,
+      allTimeToolHistoryCounts,
+      allTimeToolScores,
       toolScores,
       doingBest: best ? { tool: best.tool, score: best.score } : null,
       needsImprovement: weakest ? { tool: weakest.tool, score: weakest.score } : null,
@@ -966,7 +1066,7 @@ async function progress(req, res) {
     user: req.user._id,
     type: "pomodoro-completed",
     occurredAt: { $gte: weekStartUtc, $lt: weekEndUtc },
-  }).select("reference notebookId durationMinutes").lean();
+  }).select("reference notebookId durationMinutes durationSeconds occurredAt").lean();
   const ownedNotebookIds = new Set(summaryData.notebooks.map((item) => item.notebookId));
   const legacyFocusNoteIds = focusEvents
     .filter((item) => !item.notebookId && !ownedNotebookIds.has(String(item.reference)))
@@ -975,15 +1075,21 @@ async function progress(req, res) {
     ? await Note.find({ _id: { $in: legacyFocusNoteIds }, user: req.user._id }).select("_id notebook").lean()
     : [];
   const focusNotebookByNote = new Map(focusNotes.map((item) => [String(item._id), String(item.notebook)]));
-  const focusMinutesThisWeek = focusEvents.reduce((total, item) => {
+  const focusSeconds = focusEvents.reduce((total, item) => {
     const reference = String(item.reference);
     const itemNotebookId = item.notebookId
       ? String(item.notebookId)
       : ownedNotebookIds.has(reference) ? reference : focusNotebookByNote.get(reference);
     if (!itemNotebookId || !ownedNotebookIds.has(itemNotebookId) ||
         (notebookId !== "all" && itemNotebookId !== String(selectedNotebook._id))) return total;
-    return total + (Number(item.durationMinutes) || 0);
-  }, 0);
+    const seconds = Number.isInteger(item.durationSeconds) && item.durationSeconds > 0
+      ? item.durationSeconds
+      : (Number(item.durationMinutes) || 0) * 60;
+    return {
+      today: total.today + (dayKey(new Date(item.occurredAt), zone) === today ? seconds : 0),
+      week: total.week + seconds,
+    };
+  }, { today: 0, week: 0 });
 
   return res.json({
     subject: {
@@ -1007,7 +1113,10 @@ async function progress(req, res) {
     currentStreak: streak,
     longestStreak,
     sessionsThisWeek,
-    studyMinutesThisWeek: focusMinutesThisWeek,
+    studySecondsToday: focusSeconds.today,
+    studySecondsThisWeek: focusSeconds.week,
+    studyMinutesToday: Math.floor(focusSeconds.today / 60),
+    studyMinutesThisWeek: Math.floor(focusSeconds.week / 60),
     week: { start: weekStart, end: weekEnd },
     passThreshold: PROGRESS_PASS_THRESHOLD,
     overallAccuracy,
@@ -1016,6 +1125,9 @@ async function progress(req, res) {
     heatmapDays,
     weekdayCounts,
     trend,
+    allTimeCompletedCount: subjectItems.length,
+    allTimeToolHistoryCounts,
+    allTimeToolMetrics,
     toolMetrics,
     perNote,
     history: { items: pageItems, nextCursor },
@@ -1050,8 +1162,21 @@ async function insights(req, res) {
   });
   const data = progressData.notebooks.flatMap((notebook) => {
     const items = selectedItems.filter((item) => item.notebookId === notebook.notebookId);
-    if ((notebookId !== "all" && notebook.notebookId !== String(selectedNotebook._id)) || items.length < 3) return [];
+    const completedByTool = Object.fromEntries(Object.keys(progressTools).map((toolId) => [
+      toolId,
+      items.filter((item) => item.type === toolId).length,
+    ]));
+    if ((notebookId !== "all" && notebook.notebookId !== String(selectedNotebook._id)) ||
+        Object.values(completedByTool).some((count) => count === 0)) return [];
     const { tools } = buildProgressToolMetrics(items, true);
+    const matchingNotes = new Map();
+    items.forEach((item) => {
+      if (item.type !== "matchingType" || !item.noteId || !Number.isFinite(item.performance)) return;
+      const note = matchingNotes.get(item.noteId) || { noteId: item.noteId, attempts: 0, accuracyTotal: 0 };
+      note.attempts += 1;
+      note.accuracyTotal += item.performance;
+      matchingNotes.set(item.noteId, note);
+    });
     const toolScores = Object.entries(tools)
       .filter(([, metric]) => Number.isFinite(metric.accuracy))
       .map(([toolId, metric]) => ({
@@ -1061,27 +1186,36 @@ async function insights(req, res) {
         sessionCount: metric.sessions ?? metric.attempts ?? metric.total,
       }));
     const doingBest = toolScores.reduce((current, item) => !current || item.score > current.score ? item : current, null);
-    const needsImprovement = toolScores.reduce((current, item) => !current || item.score < current.score ? item : current, null);
     return [{
       notebookId: notebook.notebookId,
       notebookName: notebook.notebookName,
       completedActivities: items.length,
       doingBest: doingBest ? { tool: doingBest.tool, score: doingBest.score } : null,
-      needsImprovement: needsImprovement ? { tool: needsImprovement.tool, score: needsImprovement.score } : null,
       toolScores,
-      completedByTool: Object.fromEntries(Object.keys(progressTools).map((toolId) => [
-        toolId,
-        items.filter((item) => item.type === toolId).length,
-      ])),
+      matchingNotes: [...matchingNotes.values()].map(({ noteId, attempts, accuracyTotal }) => ({
+        noteId,
+        attempts,
+        averageAccuracy: Math.round(accuracyTotal / attempts),
+      })),
+      completedByTool,
     }];
   });
   if (!data.length) return res.json({ insights: { notebooks: [] }, reason: "not-enough-data" });
-  const prompt = `Generate concise, concrete study suggestions for each notebook independently using only its supplied saved results. Treat the notebook objects as separate subjects: never combine or compare data between notebook IDs. Do not invent scores, topics, or completed work. Suggestions must target an actually completed study tool, preferably needsImprovement when present, and may refer to the notebook name. Do not include numeric scores or percentages; the UI displays exact saved scores separately. Return JSON with exactly one field, notebooks: an array with one object per supplied notebook, each containing notebookId (copied exactly) and recommendations (1 to 3 short strings). Do not include any notebook with insufficient supplied data.\n\nSTUDY DATA: ${JSON.stringify(data)}`;
+  const prompt = `For each notebook, write one short insight paragraph and 1 to 3 concrete practice suggestions using only its saved results. Treat notebooks independently and never compare subjects. Focus the insight and suggestions on doingBest, the tool with the highest scored performance. Do not target needs or weaknesses, invent scores, topics, or completed work, or include numeric scores or percentages; the UI displays exact scores separately. If doingBest is null, avoid claiming that the learner excels at a tool and use only completedByTool for neutral practice suggestions. Matching Type is generated from one existing note selected by the learner; it is not a standalone activity or material to create. Never recommend creating a new Matching Type. If recommending Matching Type, refer to practicing from an existing note and use only a noteId listed in matchingNotes. Return JSON with exactly one field, notebooks: an array with one object per supplied notebook, each containing notebookId (copied exactly), insight (a concise paragraph, up to 500 characters), and recommendations (1 to 3 short strings, each up to 240 characters). Do not include any notebook with insufficient supplied data.\n\nSTUDY DATA: ${JSON.stringify(data)}`;
   try {
     const raw = await completeChat([
       { role: "system", content: "You are Finnie, an evidence-based learning coach. Use only the supplied notebook-specific study data. Keep advice concise, concrete, and non-judgmental. Never infer activity from time, notes, or page visits." },
       { role: "user", content: prompt },
-    ], { temperature: 0.2, maxCompletionTokens: 700, json: true });
+    ], {
+      temperature: 0.2,
+      maxCompletionTokens: Math.min(
+        MAX_INSIGHT_COMPLETION_TOKENS,
+        Math.max(INSIGHT_COMPLETION_TOKENS_PER_NOTEBOOK, data.length * INSIGHT_COMPLETION_TOKENS_PER_NOTEBOOK),
+      ),
+      includeReasoning: false,
+      reasoningEffort: "low",
+      json: true,
+    });
     let result;
     try { result = JSON.parse(raw); } catch {
       const error = new Error("Finnie returned an invalid notebook insight response.");
@@ -1094,6 +1228,9 @@ async function insights(req, res) {
       result.notebooks.length === data.length &&
       result.notebooks.every((item) => {
         if (!item || !expectedIds.has(item.notebookId) || seenIds.has(item.notebookId) ||
+            typeof item.insight !== "string" || item.insight.trim().length < 1 ||
+            item.insight.trim().length > 500 ||
+            /-?\d+(?:\.\d+)?\s*(?:%|percent)/i.test(item.insight) ||
             !Array.isArray(item.recommendations) || item.recommendations.length < 1 ||
             item.recommendations.length > 3 ||
             !item.recommendations.every((value) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 240 && !/-?\d+(?:\.\d+)?\s*(?:%|percent)/i.test(value))) return false;
@@ -1108,21 +1245,33 @@ async function insights(req, res) {
     return res.json({ insights: {
       notebooks: result.notebooks.map((item) => {
         const source = data.find((entry) => entry.notebookId === item.notebookId);
-        const preferredTool = source.needsImprovement?.tool
-          ? Object.keys(progressTools).find((key) => progressTools[key].label === source.needsImprovement.tool)
+        const preferredTool = source.doingBest?.tool
+          ? Object.keys(progressTools).find((key) => progressTools[key].label === source.doingBest.tool)
           : Object.keys(progressTools).sort((first, second) => source.completedByTool[second] - source.completedByTool[first])[0];
         const tool = progressTools[preferredTool];
+        const bestMatchingNote = source.matchingNotes
+          .slice()
+          .sort((first, second) => second.averageAccuracy - first.averageAccuracy || second.attempts - first.attempts)[0];
         const href = preferredTool === "matchingType"
-          ? `${tool.href}/${encodeURIComponent(item.notebookId)}`
+          ? bestMatchingNote
+            ? `${tool.href}/${encodeURIComponent(item.notebookId)}/${encodeURIComponent(bestMatchingNote.noteId)}`
+            : `${tool.href}/${encodeURIComponent(item.notebookId)}`
           : tool.href;
         return {
           notebookId: item.notebookId,
           completedActivities: source.completedActivities,
           basedOn: `Based on ${source.completedActivities} completed activities`,
-          recommendations: item.recommendations.map((value) => ({
-            text: value.trim(),
-            action: { label: `Practice ${tool.label}`, href },
-          })),
+          doingBest: source.doingBest,
+          insight: item.insight.trim(),
+          recommendations: preferredTool === "matchingType"
+            ? [{
+              text: "Practice Matching Type using an existing note; each round is generated from the note you select.",
+              action: { label: `Practice ${tool.label}`, href },
+            }]
+            : item.recommendations.map((value) => ({
+              text: value.trim(),
+              action: { label: `Practice ${tool.label}`, href },
+            })),
         };
       }),
     } });

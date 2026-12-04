@@ -83,6 +83,12 @@ const userSchema = new mongoose.Schema(
       maxlength: 254,
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter a valid email address"],
     },
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user",
+      required: true,
+    },
 
     // Authentication code will save a bcrypt hash here, never the plain password.
     passwordHash: { 
@@ -117,6 +123,27 @@ const userSchema = new mongoose.Schema(
         type: Date, 
         select: false 
     },
+    passwordResetFailedAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+    passwordResetLockedUntil: {
+      type: Date,
+      select: false,
+    },
+
+    pendingEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      maxlength: 254,
+      select: false,
+    },
+    emailChangeCodeHash: { type: String, select: false },
+    emailChangeExpiresAt: { type: Date, select: false },
+    emailChangeAttempts: { type: Number, default: 0, min: 0, select: false },
 
     firstName: { 
         type: String,
@@ -202,13 +229,16 @@ const userSchema = new mongoose.Schema(
         default: 0, 
         min: 0 
     },
+    loginHistoryClearedAt: {
+      type: Date,
+      default: null,
+    },
 
     notificationPreferences: {
       type: new mongoose.Schema({
-        examResult: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
         classReminder: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
         eventReminder: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
-        accountSecurity: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
+        announcement: { inApp: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
       }, { _id: false }),
       default: () => ({}),
     },

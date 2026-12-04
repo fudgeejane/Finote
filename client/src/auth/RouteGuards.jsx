@@ -16,6 +16,14 @@ export function RequireUser() {
   return <Outlet />;
 }
 
+export function RequireAdmin() {
+  const { user } = useAuth();
+  if (user?.role !== "admin") {
+    return <StatusPage type="forbidden" />;
+  }
+  return <Outlet />;
+}
+
 export function PublicOnly() {
   const { user, status, sessionErrorCode, retrySessionCheck } = useAuth();
   if (status === "loading") return <LoadingPage persistent />;

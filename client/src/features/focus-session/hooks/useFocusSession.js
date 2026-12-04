@@ -34,7 +34,7 @@ export default function useFocusSession(apiRequest) {
                 if (firstNotebookId) setNotesLoading(true);
             })
             .catch((requestError) => {
-                if (!controller.signal.aborted && requestError.name !== "AbortError") setError(requestError.message || "Could not load notebooks.");
+                if (!controller.signal.aborted && requestError.name !== "AbortError") setError(requestError.message || "Could not load subjects.");
             })
             .finally(async () => {
                 await waitForMinimumStudyToolLoading(startedAt);

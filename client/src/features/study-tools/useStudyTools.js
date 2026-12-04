@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
 import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import { useAuth } from "../../auth/AuthContext";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 
 const MIN_LOADING_DURATION_MS = 2000;
 

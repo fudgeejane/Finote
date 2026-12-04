@@ -108,7 +108,7 @@ export default function NotesGlossaryModal({
                             {glossary.entries.length ? (
                                 <dl className="space-y-2.5">
                                     {glossary.entries.map((entry) => (
-                                        <div key={entry.term} className={`rounded-lg border p-4 ${styles.border}`}>
+                                        <div key={entry.term} className={`rounded-lg border p-4 ${styles.border} ${styles.headerBg}`}>
                                             <dt className={`font-semibold ${styles.blueText}`}>{entry.term}</dt>
                                             <dd className={`mt-1 text-sm leading-relaxed ${styles.secondaryText}`}>{entry.definition}</dd>
                                         </div>
@@ -128,7 +128,7 @@ export default function NotesGlossaryModal({
                         onClick={onClose}
                         className={`rounded-lg px-4 py-2 text-sm ${styles.buttonFrost} disabled:cursor-not-allowed disabled:opacity-60`}
                     >
-                        Cancel
+                        {glossaryReady ? "Close" : "Cancel"}
                     </button>
                     <button
                         type="button"

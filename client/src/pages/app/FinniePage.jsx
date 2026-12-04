@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import Styling from "../../components/theme/Styling";
 import FinnieComposer from "../../components/utils/finnie/FinnieComposer";
 import FinnieDeleteDialog from "../../components/utils/finnie/FinnieDeleteDialog";

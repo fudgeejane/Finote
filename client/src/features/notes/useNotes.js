@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
-import toast from "react-hot-toast";
+import toast from "../../components/utils/shared/toast.js";
 import { useAuth } from "../../auth/AuthContext";
 import useDialogFocus from "../../components/utils/dialogs/useDialogFocus";
 import {

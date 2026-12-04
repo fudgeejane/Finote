@@ -9,6 +9,7 @@ const {
   uploadProfilePicture,
   updateFocusSessionSettings,
   deleteAccount,
+  exportUserData,
 } = require("../controllers/UserController");
 
 const router = express.Router();
@@ -34,6 +35,7 @@ function handleProfilePictureUpload(req, res, next) {
 }
 
 router.get("/me", RequireAuth, getProfile);
+router.get("/export", RequireAuth, exportUserData);
 router.put("/focus-session-settings", RequireAuth, updateFocusSessionSettings);
 router.put("/complete-profile", RequireAuth, completeProfile);
 router.get("/address-search", RequireAuth, searchAddress);

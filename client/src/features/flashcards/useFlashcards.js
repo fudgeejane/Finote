@@ -15,6 +15,7 @@ export function useFlashcards() {
     const [progress, setProgress] = useState({ materialId: null, cardIndex: 0, showAnswer: false, complete: false });
     const [ratings, setRatings] = useState({ materialId: null, byCard: {} });
     const [cardOrder, setCardOrder] = useState({ materialId: null, indices: [] });
+    const [sessionHistory, setSessionHistory] = useState({ materialId: null, sessions: [] });
     const [reviewOnly, setReviewOnly] = useState(false);
     const [reviewIndices, setReviewIndices] = useState({ materialId: null, indices: [] });
     const [flipStarted, setFlipStarted] = useState(false);
@@ -37,6 +38,7 @@ export function useFlashcards() {
     const cardIndices = reviewOnly
         ? (reviewIndices.materialId === materialId ? reviewIndices.indices : missedIndices)
         : allIndices;
+    const history = sessionHistory.materialId === materialId ? sessionHistory.sessions : [];
     const sourceIndex = cardIndices[cardIndex];
     const currentCard = material && Number.isInteger(sourceIndex) ? material.cards[sourceIndex] : null;
     const cardRating = ratings.materialId === materialId ? ratings.byCard[sourceIndex] : undefined;
@@ -49,6 +51,14 @@ export function useFlashcards() {
     const reviewCount = ratings.materialId === materialId
         ? Object.values(ratings.byCard).filter((rating) => rating === "review-again").length
         : 0;
+    const roundPointsEarned = cardIndices.filter(
+        (index) => ratings.materialId === materialId && ratings.byCard[index] === "got-it"
+    ).length;
+    const roundReviewCount = cardIndices.filter(
+        (index) => ratings.materialId === materialId && ratings.byCard[index] === "review-again"
+    ).length;
+    const skippedCount = Math.max(0, cardIndices.length - roundPointsEarned - roundReviewCount);
+    const scorePercent = cardIndices.length ? Math.round((roundPointsEarned / cardIndices.length) * 100) : 0;
 
 
     useEffect(() => {
@@ -76,8 +86,15 @@ export function useFlashcards() {
                     ? saved.state.indices
                     : savedMaterial.cards.map((_, index) => index);
                 const savedRatings = saved.state?.ratings || {};
+                const flashcardSessions = Array.isArray(saved.flashcardSessions) ? saved.flashcardSessions : [];
                 const isReviewOnly = Boolean(saved.state?.reviewOnly);
                 setCardOrder({ materialId, indices });
+                setSessionHistory({
+                    materialId,
+                    sessions: flashcardSessions.slice().sort(
+                        (left, right) => new Date(right.completedAt) - new Date(left.completedAt)
+                    ),
+                });
                 setProgress({ materialId, cardIndex: saved.state?.cardIndex || 0, showAnswer: Boolean(saved.state?.showAnswer), complete: Boolean(saved.state?.complete) });
                 if (saved.state?.complete && saved.state?.sessionId) completionEventRef.current = saved.state.sessionId;
                 setFlipStarted(false);
@@ -160,16 +177,31 @@ export function useFlashcards() {
     };
 
     const completeRound = async () => {
-        if (cardIndices.some((index) => !["got-it", "review-again"].includes(ratings.byCard[index]))) {
-            showStudyToast("Rate every card in this round before completing it.", { kind: "error" });
-            return;
-        }
         const eventId = completionEventRef.current || crypto.randomUUID();
         completionEventRef.current = eventId;
         setSaveStatus("pending");
         setProgress({ materialId, cardIndex, showAnswer: false, complete: true, sessionId: eventId });
         try {
-            await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/sessions`, { method: "POST", body: JSON.stringify({ sessionId: eventId, indices: cardIndices, ratings: ratings.byCard, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }) });
+            const { session } = await apiRequest(`/study-materials/${encodeURIComponent(materialId)}/sessions`, {
+                method: "POST",
+                body: JSON.stringify({
+                    sessionId: eventId,
+                    indices: cardIndices,
+                    ratings: ratings.byCard,
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                }),
+            });
+            if (session) {
+                setSessionHistory((current) => ({
+                    materialId,
+                    sessions: [
+                        session,
+                        ...(current.materialId === materialId
+                            ? current.sessions.filter((item) => item.sessionId !== session.sessionId)
+                            : []),
+                    ],
+                }));
+            }
         } catch (error) {
             showStudyToast(error.message || "Study activity could not be recorded.", { kind: "error", actionLabel: "Retry", onAction: () => void completeRound() });
         }
@@ -187,25 +219,13 @@ export function useFlashcards() {
     };
 
     const restart = () => {
+        if (!material) return;
         completionEventRef.current = "";
         setReviewOnly(false);
         setReviewIndices({ materialId, indices: [] });
+        setCardOrder({ materialId, indices: shuffledIndices(material.cards.length) });
         moveTo(0);
         setRatings({ materialId, byCard: {} });
-    };
-
-    const shuffle = () => {
-        if (!material) return;
-        completionEventRef.current = "";
-        const indices = shuffledIndices(material.cards.length);
-        setCardOrder({ materialId, indices });
-        if (reviewOnly) {
-            setReviewIndices({
-                materialId,
-                indices: indices.filter((index) => ratings.byCard[index] === "review-again"),
-            });
-        }
-        moveTo(0);
     };
 
     const reviewMissed = () => {
@@ -266,5 +286,5 @@ export function useFlashcards() {
         setProgress(nextProgress);
     };
 
-    return { cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, saveStatus, setFlipStarted, setProgress: updateProgress, showAnswer, shuffle };
+    return { cardIndex, cardIndices, cardRating, complete, completeRound, currentCard, error, flipStarted, gotItCount, history, loading, material, materialId, moveTo, notebookName, progress, rateCard, ratedCount, restart, reviewCount, reviewMissed, reviewOnly, roundPointsEarned, roundReviewCount, saveStatus, scorePercent, setFlipStarted, setProgress: updateProgress, showAnswer, skippedCount };
 }

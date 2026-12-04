@@ -23,10 +23,13 @@ export default function FinnieChat() {
   // ends, even if this component is ever kept mounted across route changes.
   useEffect(() => {
     if (user) return;
-    setMessages([]);
-    setDraft("");
-    setError("");
-    setOpen(false);
+    const resetTimer = window.setTimeout(() => {
+      setMessages([]);
+      setDraft("");
+      setError("");
+      setOpen(false);
+    }, 0);
+    return () => window.clearTimeout(resetTimer);
   }, [user]);
 
   useEffect(() => {

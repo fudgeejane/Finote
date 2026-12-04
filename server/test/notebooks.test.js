@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { after, before, beforeEach, test } = require("node:test");
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/User");
@@ -12,6 +11,11 @@ const NotebookRoutes = require("../routes/NotebookRoutes");
 const NoteRoutes = require("../routes/NoteRoutes");
 const AIStudyTools = require("../services/AIStudyTools");
 const originalFormatNote = AIStudyTools.formatNote;
+const {
+  attachTestSession,
+  clearTestSessions,
+  createTestAccessToken,
+} = require("../test-support/authSession");
 
 process.env.JWT_ACCESS_SECRET = "test-only-notes-jwt-secret";
 
@@ -24,12 +28,13 @@ let firstToken;
 let secondToken;
 
 async function createUser(email) {
-  return User.create({
+  const user = await User.create({
     email,
     passwordHash: "test-password-hash",
     emailVerifiedAt: new Date(),
     tokenVersion: 0,
   });
+  return attachTestSession(user);
 }
 
 async function request(path, token, options = {}) {
@@ -48,11 +53,7 @@ async function request(path, token, options = {}) {
 }
 
 function tokenFor(user) {
-  return jwt.sign(
-    { sub: String(user._id), typ: "access", tokenVersion: user.tokenVersion },
-    process.env.JWT_ACCESS_SECRET,
-    { expiresIn: "5m" }
-  );
+  return createTestAccessToken(user);
 }
 
 before(async () => {
@@ -72,6 +73,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
+  await clearTestSessions();
   await Note.deleteMany({});
   await Notebook.deleteMany({});
   await User.deleteMany({});
