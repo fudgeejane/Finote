@@ -17,8 +17,14 @@ const NotificationRoutes = require("./routes/NotificationRoutes");
 const SearchRoutes = require("./routes/SearchRoutes");
 const FeedbackRoutes = require("./routes/FeedbackRoutes");
 const LoginHistoryRoutes = require("./routes/LoginHistoryRoutes");
-const { startScheduleReminderWorker } = require("./services/ScheduleReminderService");
-const { startNotificationEmailWorker } = require("./services/NotificationService");
+const {
+  startScheduleReminderWorker,
+  processDueReminders,
+} = require("./services/ScheduleReminderService");
+const {
+  startNotificationEmailWorker,
+  processPendingNotificationEmails,
+} = require("./services/NotificationService");
 
 const express = require("express");
 const cors = require("cors");
@@ -39,13 +45,52 @@ app.use(helmet());
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: (process.env.CLIENT_URL?.trim() || "http://localhost:5173").replace(/\/+$/, ""),
     credentials: true,
   })
 );
 
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
+
+let vercelDatabaseConnection;
+
+async function connectVercelDatabase() {
+  if (mongoose.connection.readyState === 1) return;
+
+  if (!process.env.MONGODB_URI?.trim()) {
+    throw new Error("MONGODB_URI is not configured.");
+  }
+
+  if (!vercelDatabaseConnection) {
+    vercelDatabaseConnection = mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 5000,
+    });
+  }
+
+  const pendingConnection = vercelDatabaseConnection;
+  try {
+    await pendingConnection;
+  } finally {
+    if (vercelDatabaseConnection === pendingConnection) {
+      vercelDatabaseConnection = undefined;
+    }
+  }
+}
+
+if (process.env.VERCEL === "1") {
+  app.use("/api", async (req, res, next) => {
+    try {
+      await connectVercelDatabase();
+      return next();
+    } catch (error) {
+      console.error("MongoDB connection unavailable:", error.message);
+      return res.status(503).json({
+        error: "Database is temporarily unavailable. Please try again.",
+      });
+    }
+  });
+}
 
 app.get("/api/health", (req, res) => {
   const databaseConnected = mongoose.connection.readyState === 1;
@@ -64,6 +109,27 @@ app.use("/api", (req, res, next) => {
     return next();
   }
   return res.status(503).json({ error: "Database is temporarily unavailable. Please try again." });
+});
+
+app.get("/api/internal/cron", async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return res.status(500).json({ error: "Cron is not configured." });
+  }
+  if (req.get("authorization") !== `Bearer ${cronSecret}`) {
+    return res.sendStatus(401);
+  }
+
+  try {
+    await Promise.all([
+      processDueReminders(),
+      processPendingNotificationEmails(),
+    ]);
+    return res.status(200).json({ status: "ok" });
+  } catch (error) {
+    console.error("Scheduled worker run failed:", error.message);
+    return res.status(500).json({ error: "Scheduled worker run failed." });
+  }
 });
 
 const port = process.env.PORT || 5000;
@@ -100,10 +166,12 @@ async function connectToDatabase() {
   }
 }
 
-mongoose.connection.on("disconnected", () => {
-  console.error("MongoDB disconnected; API requests will be unavailable until it reconnects.");
-  scheduleDatabaseReconnect();
-});
+if (process.env.VERCEL !== "1") {
+  mongoose.connection.on("disconnected", () => {
+    console.error("MongoDB disconnected; API requests will be unavailable until it reconnects.");
+    scheduleDatabaseReconnect();
+  });
+}
 
 function startServer() {
   const requiredEnvironmentVariables = [
@@ -152,9 +220,13 @@ app.use((error, req, res, next) => {
   return next(error);
 });
 
-try {
-  startServer();
-} catch (error) {
-  console.error("Server startup failed:", error.message);
-  process.exit(1);
+if (require.main === module && process.env.VERCEL !== "1") {
+  try {
+    startServer();
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
 }
+
+module.exports = app;
