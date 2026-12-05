@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import Styling from "../../components/theme/Styling";
 import { authRequest } from "../../auth/AuthContext";
+import useSeo from "../../hooks/useSeo";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -17,6 +18,12 @@ function formatWait(seconds) {
 export default function ForgotPasswordPage() {
   const styles = Styling();
   const location = useLocation();
+  useSeo({
+    title: "Reset your password | Finote",
+    description: "Reset the password for your Finote account.",
+    noIndex: true,
+    canonicalPath: "/forgot-password",
+  });
   const [stage, setStage] = useState("request");
   const [email, setEmail] = useState(() =>
     typeof location.state?.email === "string" ? location.state.email : ""

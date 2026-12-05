@@ -1,5 +1,11 @@
 # React + Vite
 
+## Search engine configuration
+
+Set `VITE_SITE_URL` in the production frontend environment to FINOTE's canonical HTTPS origin (for example, `https://finote.example.com`, with no path). Vercel deployments can use `VERCEL_PROJECT_PRODUCTION_URL` when `VITE_SITE_URL` is not set. A production build creates static HTML shells with page-specific metadata for public routes and generates `sitemap.xml` and `robots.txt`; without a configured origin, the sitemap is omitted rather than publishing placeholder URLs.
+
+Public page titles and descriptions are managed with `src/hooks/useSeo.js`. Private workspace pages and password reset are marked `noindex, nofollow`; the sitemap includes only public pages.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

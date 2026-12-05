@@ -2,6 +2,7 @@ import { Navigate } from "react-router-dom";
 import Styling from "../../components/theme/Styling";
 import LegalPolicy from "../../components/legal/LegalPolicy";
 import { legalLastUpdated, privacySections, terms } from "../../data/legalContent";
+import useSeo from "../../hooks/useSeo";
 
 const policies = {
   terms: {
@@ -19,6 +20,11 @@ const policies = {
 export default function LegalPage({ policy: policyKey }) {
   const styles = Styling();
   const policy = policies[policyKey];
+  useSeo({
+    title: policy ? `${policy.title} | Finote` : "Finote",
+    description: policy?.description || "Legal information for Finote.",
+    canonicalPath: policyKey === "terms" ? "/terms-of-service" : "/privacy-policy",
+  });
   if (!policy) return <Navigate to="/" replace />;
 
   return (

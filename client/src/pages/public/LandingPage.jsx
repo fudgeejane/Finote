@@ -12,6 +12,7 @@ import {
 import Styling from "../../components/theme/Styling"
 import WaveBackground from "../../components/ui/WaveBackground";
 import { useDarkMode } from "../../components/theme/DarkModeContext";
+import useSeo from "../../hooks/useSeo";
 
 const features = [
     {
@@ -159,6 +160,12 @@ export default function LandingPage() {
     const { openAuth } = useOutletContext();
     const styles = Styling();
     const { darkMode } = useDarkMode();
+    useSeo({
+        title: "Finote — Notes, Flashcards & Study Tools for Students",
+        description:
+            "Organize class notes, create flashcards and practice exams, and track your study progress with Finote.",
+        canonicalPath: "/",
+    });
     const shouldReduceMotion = useReducedMotion();
     const sectionMotion = shouldReduceMotion
         ? { initial: false, whileInView: { opacity: 1, y: 0 } }
@@ -168,7 +175,7 @@ export default function LandingPage() {
           };
 
     return (
-        <main className="relative isolate">
+        <div className="relative isolate">
             <div
                 aria-hidden="true"
                 className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -282,11 +289,11 @@ export default function LandingPage() {
                 className="relative z-10 flex min-h-dvh items-center justify-center p-4"
             >
                 <div className="mx-auto flex max-w-2xl flex-col items-center justify-center text-center">
-                    <h1
+                    <h2
                         className={`mb-8 text-xl sm:text-2xl md:text-3xl lg:text-5xl font-medium ${styles.blueText}`}
                     >
                         What is <span className="font-serif italic">Finote?</span>
-                    </h1>
+                    </h2>
                     <p className="mb-4 text-sm sm:text-lg">
                         <span className={`italic font-medium font-serif ${styles.blueText}`}>Finote </span>
                         is an all-in-one academic platform designed to help students manage their academic 
@@ -352,6 +359,6 @@ export default function LandingPage() {
         </div>
     </div>
 </motion.section>
-        </main>
+        </div>
     );
 }

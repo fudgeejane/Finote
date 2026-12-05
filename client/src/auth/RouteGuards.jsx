@@ -2,8 +2,14 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import StatusPage from "../components/pages/StatusPage";
 import LoadingPage from "../components/pages/LoadingPage";
+import useSeo from "../hooks/useSeo";
 
 export function RequireUser() {
+  useSeo({
+    title: "Your Finote study workspace",
+    description: "Your private Finote study workspace.",
+    noIndex: true,
+  });
   const { user, status, sessionErrorCode, retrySessionCheck } = useAuth();
   const location = useLocation();
   if (status === "loading") return <LoadingPage persistent />;
