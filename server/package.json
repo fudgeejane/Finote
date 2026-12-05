@@ -30,7 +30,7 @@
     "nodemailer": "^10.6.1",
     "officeparser": "^8.9.0",
     "react": "^19.3.1",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "2.17.1",
     "ua-parser-js": "^1.0.42"
   },
   "devDependencies": {
