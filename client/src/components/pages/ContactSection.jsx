@@ -1,8 +1,47 @@
+import { useState } from "react";
 import Styling from "../theme/Styling";
+
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export default function ContactSection({ headingLevel = "h2" }) {
   const styles = Styling();
   const Heading = headingLevel;
+  const [form, setForm] = useState({ subject: "", name: "", email: "", message: "" });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState({ message: "", isError: false });
+
+  const updateField = (event) => {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  };
+
+  const submitContactForm = async (event) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+    setFeedback({ message: "", isError: false });
+    try {
+      const response = await fetch(`${API_BASE}/api/contact`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not send your message. Please try again.");
+      }
+
+      setForm({ subject: "", name: "", email: "", message: "" });
+      setFeedback({ message: payload.message || "Message sent. Thank you for contacting Finote.", isError: false });
+    } catch (error) {
+      setFeedback({
+        message: error.message || "Could not send your message. Please try again.",
+        isError: true,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <section
@@ -23,14 +62,23 @@ export default function ContactSection({ headingLevel = "h2" }) {
           </p>
         </header>
 
-        <form className={`w-full space-y-4 rounded-2xl border p-5 shadow-sm sm:p-8 ${styles.finniePanelBg} ${styles.finnieBorder}`}>
+        <form
+          onSubmit={submitContactForm}
+          className={`w-full space-y-4 rounded-2xl border p-5 shadow-sm sm:p-8 ${styles.finniePanelBg} ${styles.finnieBorder}`}
+        >
           <div>
             <label htmlFor="subject" className="mb-1.5 block text-sm font-medium">
               Subject
             </label>
             <input
               id="subject"
+              name="subject"
               type="text"
+              required
+              minLength={3}
+              maxLength={120}
+              value={form.subject}
+              onChange={updateField}
               placeholder="What's this about?"
               className={`w-full rounded-md border px-4 py-2.5 ${styles.input}`}
             />
@@ -42,7 +90,12 @@ export default function ContactSection({ headingLevel = "h2" }) {
             </label>
             <input
               id="name"
+              name="name"
               type="text"
+              required
+              maxLength={100}
+              value={form.name}
+              onChange={updateField}
               placeholder="Juan Dela Cruz"
               className={`w-full rounded-md border px-4 py-2.5 ${styles.input}`}
             />
@@ -54,7 +107,12 @@ export default function ContactSection({ headingLevel = "h2" }) {
             </label>
             <input
               id="email"
+              name="email"
               type="email"
+              required
+              maxLength={254}
+              value={form.email}
+              onChange={updateField}
               placeholder="you@example.com"
               className={`w-full rounded-md border px-4 py-2.5 ${styles.input}`}
             />
@@ -66,17 +124,33 @@ export default function ContactSection({ headingLevel = "h2" }) {
             </label>
             <textarea
               id="message"
+              name="message"
               rows={5}
+              required
+              minLength={10}
+              maxLength={2000}
+              value={form.message}
+              onChange={updateField}
               placeholder="Write your message here..."
               className={`w-full rounded-md border px-4 py-2.5 ${styles.input}`}
             />
           </div>
 
+          {feedback.message && (
+            <p
+              role={feedback.isError ? "alert" : "status"}
+              className={feedback.isError ? "text-sm text-red-600" : "text-sm text-green-700"}
+            >
+              {feedback.message}
+            </p>
+          )}
+
           <button
             type="submit"
+            disabled={isSubmitting}
             className={`w-full rounded-lg px-5 py-3 text-sm font-medium text-white transition ${styles.buttonBlue}`}
           >
-            Send
+            {isSubmitting ? "Sending…" : "Send"}
           </button>
         </form>
       </div>

@@ -300,6 +300,30 @@ async function sendFeedbackEmail({ name, email, feedbackType, subject, message }
   });
 }
 
+async function sendContactEmail({ name, email, subject, message }) {
+  const recipient = process.env.CONTACT_EMAIL?.trim() || process.env.EMAIL_USER?.trim();
+  if (!recipient) {
+    throw new Error("CONTACT_EMAIL or EMAIL_USER must be configured to receive contact messages.");
+  }
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+    to: recipient,
+    replyTo: email,
+    subject: `[Finote contact] ${subject}`,
+    text: [
+      "A message was submitted through the public contact form in Finote.",
+      "",
+      `Name: ${name}`,
+      `Email: ${email}`,
+      `Subject: ${subject}`,
+      "",
+      "Message:",
+      message,
+    ].join("\n"),
+  });
+}
+
 module.exports = {
   sendVerificationEmail,
   sendPasswordResetEmail,
@@ -308,4 +332,5 @@ module.exports = {
   formatEventReminderDetails,
   sendNotificationEmail,
   sendFeedbackEmail,
+  sendContactEmail,
 };

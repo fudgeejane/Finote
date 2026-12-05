@@ -80,6 +80,11 @@ async function connectVercelDatabase() {
 
 if (process.env.VERCEL === "1") {
   app.use("/api", async (req, res, next) => {
+    const requestPath = req.originalUrl.split("?")[0].replace(/\/+$/, "");
+    if (requestPath === "/api/contact") {
+      return next();
+    }
+
     try {
       await connectVercelDatabase();
       return next();
@@ -105,7 +110,11 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api", (req, res, next) => {
   const requestPath = req.originalUrl.split("?")[0].replace(/\/+$/, "");
-  if (requestPath === "/api/auth/refresh" || mongoose.connection.readyState === 1) {
+  if (
+    requestPath === "/api/auth/refresh" ||
+    requestPath === "/api/contact" ||
+    mongoose.connection.readyState === 1
+  ) {
     return next();
   }
   return res.status(503).json({ error: "Database is temporarily unavailable. Please try again." });
@@ -210,6 +219,7 @@ app.use("/api/finnie", FinnieRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/search", SearchRoutes);
 app.use("/api/feedback", FeedbackRoutes);
+app.use("/api/contact", require("./routes/ContactRoutes"));
 app.use("/api/login-history", LoginHistoryRoutes);
 
 app.use((error, req, res, next) => {
