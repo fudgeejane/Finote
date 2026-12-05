@@ -2,8 +2,6 @@
 
 Finote is a student study workspace that combines note-taking, class scheduling, flashcards, mock exams, and learning-progress views. The application is a React single-page application backed by an Express API and MongoDB.
 
-> [!IMPORTANT]
-> The repository is still under development. Authentication uses the Express API, MongoDB accounts, in-memory access tokens, and rotating refresh-token cookies. Notes, schedules, and study materials are still stored in browser `localStorage` unless a feature explicitly uses an API.
 
 ## Project Overview
 
