@@ -391,9 +391,25 @@ export default function AuthModal({ mode, onClose, onSwitch }) {
                 className="mt-0.5"
               />
               <span>
-                I understand that Finote processes the account and study data I
-                provide to operate the workspace. The current policies are
-                available in Settings after signing in.
+                I understand and agree to the{" "}
+                <a
+                  href="/terms-of-service"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${styles.blueText} underline`}
+                >
+                  Terms of Service
+                </a>{" "}
+                and{" "}
+                <a
+                  href="/privacy-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${styles.blueText} underline`}
+                >
+                  Privacy Policy
+                </a>
+                .
               </span>
             </label>
           )}

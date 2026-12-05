@@ -14,6 +14,7 @@ import { FocusSessionModeProvider } from "./features/focus-session/hooks/useFocu
 const LandingPage = lazy(() => import("./pages/public/LandingPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/public/ForgotPasswordPage"));
 const ContactPage = lazy(() => import("./pages/public/ContactPage"));
+const LegalPage = lazy(() => import("./pages/public/LegalPage"));
 const DashboardPage = lazy(() => import("./pages/app/DashboardPage"));
 const NotesPage = lazy(() => import("./pages/app/NotesPage"));
 const FlashcardsPage = lazy(() => import("./pages/app/FlashcardsPage"));
@@ -49,6 +50,8 @@ const router = createBrowserRouter([
           { index: true, element: <LandingPage /> },
           { path: "forgot-password", element: <ForgotPasswordPage /> },
           { path: "contact", element: <ContactPage /> },
+          { path: "terms-of-service", element: <LegalPage policy="terms" /> },
+          { path: "privacy-policy", element: <LegalPage policy="privacy" /> },
         ],
       },
     ],

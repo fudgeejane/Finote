@@ -5,6 +5,7 @@ import Logo from "../../../public/Finote.png";
 import { useState, useEffect } from "react";
 import {
     ArrowUpRight,
+    ChevronDown,
     Menu,
     X,
 } from "lucide-react";
@@ -88,6 +89,20 @@ export default function PublicLayout() {
                                 {s.label}
                             </Link>
                         ))}
+                        <details className="group relative">
+                            <summary className={`${styles.headerNavText} flex cursor-pointer list-none items-center gap-1 text-sm font-semibold`}>
+                                Help Center
+                                <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                            </summary>
+                            <nav
+                                aria-label="Help Center"
+                                className={`absolute right-0 top-full z-50 mt-2 flex min-w-48 flex-col gap-1 rounded-xl border p-2 shadow-lg ${styles.border} ${styles.finniePanelBg}`}
+                            >
+                                <Link to="/contact" className={`rounded-lg px-3 py-2 text-sm ${styles.headerNavText} ${styles.secondaryBgHover}`}>Contact us</Link>
+                                <Link to="/terms-of-service" className={`rounded-lg px-3 py-2 text-sm ${styles.headerNavText} ${styles.secondaryBgHover}`}>Terms of Service</Link>
+                                <Link to="/privacy-policy" className={`rounded-lg px-3 py-2 text-sm ${styles.headerNavText} ${styles.secondaryBgHover}`}>Privacy Policy</Link>
+                            </nav>
+                        </details>
 
                     </nav>
 
@@ -142,7 +157,17 @@ export default function PublicLayout() {
                                     {s.label}
                                 </Link>
                             ))}
-
+                            <details className="group py-2">
+                                <summary className={`${styles.headerNavText} flex cursor-pointer list-none items-center gap-1 text-sm font-semibold`}>
+                                    Help Center
+                                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                                </summary>
+                                <nav aria-label="Help Center" className="mt-2 flex flex-col gap-1 pl-3">
+                                    <Link to="/contact" onClick={() => setMobileOpen(false)} className={`${styles.headerNavText} py-2 text-sm`}>Contact us</Link>
+                                    <Link to="/terms-of-service" onClick={() => setMobileOpen(false)} className={`${styles.headerNavText} py-2 text-sm`}>Terms of Service</Link>
+                                    <Link to="/privacy-policy" onClick={() => setMobileOpen(false)} className={`${styles.headerNavText} py-2 text-sm`}>Privacy Policy</Link>
+                                </nav>
+                            </details>
                         </nav>
 
                         <div className="mt-4 flex flex-col gap-2">
@@ -175,7 +200,7 @@ export default function PublicLayout() {
 
             <footer className={`border-t ${styles.finnieBorder} ${styles.finniePanelBg} ${styles.primaryText}`}>
                 <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-14">
-                    <div className="grid gap-10 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+                    <div className="grid gap-10 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">
                         <div>
                             <Link to="/" className="inline-flex items-center gap-2.5">
                                 <img src={Logo} alt="" className="h-9 w-auto" />
@@ -212,6 +237,16 @@ export default function PublicLayout() {
                             </nav>
                         </div>
 
+                        <div>
+                            <h2 className={`mb-4 text-xs font-semibold uppercase tracking-[0.14em] ${styles.secondaryText}`}>
+                                Help Center
+                            </h2>
+                            <nav aria-label="Help Center" className="flex flex-col items-start gap-3 text-sm">
+                                <Link to="/contact" className={`transition-colors ${styles.headerNavText}`}>Contact us</Link>
+                                <Link to="/terms-of-service" className={`transition-colors ${styles.headerNavText}`}>Terms of Service</Link>
+                                <Link to="/privacy-policy" className={`transition-colors ${styles.headerNavText}`}>Privacy Policy</Link>
+                            </nav>
+                        </div>
                     </div>
 
                     <div className={`mt-10 flex flex-col gap-2 border-t pt-5 text-xs sm:flex-row sm:items-center sm:justify-between ${styles.border} ${styles.secondaryText}`}>

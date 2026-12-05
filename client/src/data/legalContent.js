@@ -1,5 +1,4 @@
-// These documents are shown only inside the authenticated Settings area.
-// Keep the descriptions tied to behavior implemented by the current Finote build.
+// Keep these policies aligned with behavior implemented by the current Finote build.
 export const legalLastUpdated = "December 4, 2026";
 
 export const terms = [
@@ -46,7 +45,7 @@ export const terms = [
     {
         title: "Feedback and changes to these terms",
         paragraphs: [
-            "Use the in-app Feedback form to report a problem or suggest an improvement. Finote may update these terms when features, data practices, or legal requirements change. The current version is available in Settings > Data and privacy and Settings > Legal.",
+            "Use the in-app Feedback form to report a problem or suggest an improvement. Finote may update these terms when features, data practices, or legal requirements change. The current version is available in the Help Center and Settings > Legal.",
         ],
     },
 ];
@@ -97,7 +96,7 @@ export const privacySections = [
     {
         title: "Policy updates",
         paragraphs: [
-            "This policy describes the current Finote features and data flows. It may be updated when the application, providers, or applicable requirements change. The effective version is kept inside the authenticated Settings area so it can be reviewed alongside the controls it describes.",
+            "This policy describes the current Finote features and data flows. It may be updated when the application, providers, or applicable requirements change. The current version is available in the Help Center and Settings > Legal.",
         ],
     },
 ];
